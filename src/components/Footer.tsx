@@ -13,7 +13,7 @@ const link = "flex min-h-10 items-center text-sm text-on-teal hover:text-white m
 function LinkColumn({ title, links }: { title: string; links: { label: string; href: string }[] }) {
   return (
     <div>
-      <h2 className={heading}>{title}</h2>
+      <p className={heading}>{title}</p>
       <ul className="flex flex-col md:gap-2.5">
         {links.map((l) => (
           <li key={l.label}>
@@ -62,7 +62,7 @@ export async function Footer() {
         </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-7 pb-8 pt-7 md:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] md:gap-8 md:pb-10 md:pt-8">
           <div className="col-span-2 md:col-span-1">
-            <h2 className={heading}>Sections</h2>
+            <p className={heading}>Sections</p>
             <ul className="grid grid-cols-2 gap-x-4 md:gap-y-2.5">
               {ordered.map((c) => (
                 <li key={c.id}>

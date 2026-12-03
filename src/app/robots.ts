@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
-      { userAgent: "*", allow: "/", disallow: ["/newsroom", "/login", "/search", "/api/"] },
+      // Allow crawling /login and /search so search engines see their noindex tags; block /search? query crawl traps.
+      { userAgent: "*", allow: "/", disallow: ["/newsroom", "/api/", "/wp-redirect", "/wp-gone", "/search?"] },
       { userAgent: ["GPTBot", "ClaudeBot", "CCBot", "Google-Extended", "Applebot-Extended", "Bytespider"], disallow: "/" },
     ],
     sitemap: [siteUrl("/sitemap.xml"), siteUrl("/news-sitemap.xml")],

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import { AdSlot } from "@/components/AdSlot";
 import { Avatar } from "@/components/Avatar";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { FollowCard } from "@/components/FollowCard";
 import { storyFollowList } from "@/lib/following";
 import { LiveBadge } from "@/components/LiveBadge";
@@ -23,7 +24,8 @@ import { correctionsFor } from "@/lib/corrections";
 import { canOptimize } from "@/lib/images";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdownWithBreaks } from "@/lib/markdown";
-import { liveUpdatesFor, mostRead, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
+import { allCategories, liveUpdatesFor, mostRead, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
+import { indexedTopics } from "@/lib/topic-queries";
 import {
   absoluteUrl,
   authorLd,
@@ -40,7 +42,7 @@ import {
   storyDescription,
 } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
-import { tagHref, tagName } from "@/lib/tags";
+import { tagHref, tagName, tagSlug } from "@/lib/tags";
 import { excerpt, formatDateTime, formatTime, readingTime, siteUrl, timeAgo } from "@/lib/utils";
 import { videoEmbedUrl } from "@/lib/video";
 
@@ -100,28 +102,60 @@ export default async function ArticlePage({ params }: Props) {
     const videos = (await storiesOfKind(["video"], 10)).filter((v) => v.id !== article.id);
     const moreVideos = videos.slice(5, 9);
     const embed = article.videoUrl ? videoEmbedUrl(article.videoUrl) : null;
-    const videoLd = {
-      "@context": "https://schema.org",
-      "@type": "VideoObject",
-      name: article.title,
-      description: storyDescription(article.summary, article.body, false) || article.title,
-      thumbnailUrl: [absoluteUrl(article.heroImage ?? SHARE_IMAGE.url)],
-      uploadDate: article.publishedAt?.toISOString(),
-      duration: isoDuration(article.videoDuration),
-      embedUrl: embed ?? undefined,
-      contentUrl: article.videoUrl && !embed ? absoluteUrl(article.videoUrl) : undefined,
-      author: [authorLd(author)],
-      publisher: publisherLd(),
-      inLanguage: "en",
-    };
+    const hasPlayableUrl = Boolean(embed || article.videoUrl);
+    const videoLd = hasPlayableUrl
+      ? {
+          "@context": "https://schema.org",
+          "@type": "VideoObject",
+          name: article.title,
+          description: storyDescription(article.summary, article.body, false) || article.title,
+          thumbnailUrl: [absoluteUrl(article.heroImage ?? SHARE_IMAGE.url)],
+          uploadDate: article.publishedAt?.toISOString(),
+          duration: isoDuration(article.videoDuration),
+          embedUrl: embed ?? undefined,
+          contentUrl: article.videoUrl && !embed ? absoluteUrl(article.videoUrl) : undefined,
+          url,
+          mainEntityOfPage: { "@type": "WebPage", "@id": url },
+          author: [authorLd(author)],
+          publisher: publisherLd(),
+          inLanguage: "en",
+        }
+      : {
+          "@context": "https://schema.org",
+          "@type": "NewsArticle",
+          headline: article.title,
+          description: storyDescription(article.summary, article.body, false) || article.title,
+          image: [absoluteUrl(article.heroImage ?? SHARE_IMAGE.url)],
+          datePublished: article.publishedAt?.toISOString(),
+          dateModified: article.updatedAt.toISOString(),
+          author: [authorLd(author)],
+          publisher: publisherLd(),
+          mainEntityOfPage: { "@type": "WebPage", "@id": url },
+          url,
+          articleSection: category?.name,
+          inLanguage: "en",
+          isAccessibleForFree: true,
+        };
     return (
       <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(videoLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
       <ViewBeacon articleId={article.id} />
+      <div className="bg-teal-deep">
+        <div className="mx-auto max-w-[1280px] px-4 pt-4 md:px-6">
+          <Breadcrumbs
+            dark
+            items={[
+              { label: SITE_NAME, href: "/" },
+              ...(category ? [{ label: category.name, href: `/${category.slug}` }] : []),
+              { label: article.title },
+            ]}
+          />
+        </div>
+      </div>
       <div className="mx-auto max-w-[1280px] px-4"><SaveArticleButton id={article.id} title={article.title} href={`/${canonicalSection}/${article.slug}`} /></div>
       <VideoWatch
-        video={{ ...article, categoryName: category?.name }}
+        video={{ ...article, categoryName: category?.name, author: { name: author.name, slug: author.slug } }}
         upNext={videos.slice(0, 5)}
         more={moreVideos.length ? moreVideos : await relatedStories(article.id, article.categoryId, article.tags, 4)}
         moreTitle={moreVideos.length ? "More videos" : `More from ${category?.name ?? SITE_NAME}`}
@@ -132,12 +166,17 @@ export default async function ArticlePage({ params }: Props) {
     );
   }
 
-  const [related, popular, updates, corrections] = await Promise.all([
+  const [related, popular, updates, corrections, indexed, cats] = await Promise.all([
     relatedStories(article.id, article.categoryId, article.tags),
     mostRead(5),
     article.kind === "live" ? liveUpdatesFor(article.id) : Promise.resolve([]),
     correctionsFor(article.id),
+    indexedTopics(),
+    allCategories(),
   ]);
+  const indexedSet = new Set(indexed.map(([s]) => s));
+  const sectionSlugs = new Set(cats.map((c) => c.slug));
+  const publicAuthor = hasPublicAuthorProfile(author);
   const lastUpdate = updates.reduce<Date | null>((d, u) => (!d || u.createdAt > d ? u.createdAt : d), null);
   const updatedAt = lastUpdate && lastUpdate > article.updatedAt ? lastUpdate : article.updatedAt;
   const updated = article.publishedAt && updatedAt.getTime() - article.publishedAt.getTime() > 10 * 60e3;
@@ -204,23 +243,24 @@ export default async function ArticlePage({ params }: Props) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
         <header className="mx-auto max-w-[780px]">
-          <nav aria-label="Breadcrumb" className="mb-2.5 flex flex-wrap items-center gap-2 text-xs font-bold md:mb-3.5 md:gap-2.5 md:text-[13px]">
+          <div className="mb-2.5 flex flex-wrap items-center gap-2 text-xs font-bold md:mb-3.5 md:gap-2.5 md:text-[13px]">
             {article.kind === "live" && <LiveBadge />}
             {article.isBreaking && article.kind !== "live" && (
               <span className="bg-brand px-[9px] py-1 text-[11px] font-extrabold tracking-[0.08em] text-white">BREAKING</span>
             )}
-            {category && (
-              <Link href={`/${category.slug}`} className="text-ink hover:underline">
-                {category.name}
-              </Link>
-            )}
+            <Breadcrumbs
+              items={[
+                { label: SITE_NAME, href: "/" },
+                ...(category ? [{ label: category.name, href: `/${category.slug}` }] : []),
+              ]}
+            />
             {article.kind !== "news" && article.kind !== "live" && (
               <>
                 <span aria-hidden className="text-[#9ca3af]">/</span>
                 <span className="uppercase tracking-[0.05em] text-brand">{KIND_LABEL[article.kind]}</span>
               </>
             )}
-          </nav>
+          </div>
           <h1 className="headline text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[48px] md:leading-[1.07] md:tracking-[-0.015em]">{article.title}</h1>
           {article.summary && <p className="story-standfirst mt-3 text-lg leading-normal text-ink-2 md:mt-[18px] md:text-xl">{article.summary}</p>}
 
@@ -239,10 +279,14 @@ export default async function ArticlePage({ params }: Props) {
               <div className="text-[13px] leading-[1.4] md:text-sm md:leading-[1.45]">
                 <p>
                   By{" "}
-                  <Link href={`/author/${author.slug}`} className="font-extrabold text-ink hover:underline">
-                    {author.name}
-                  </Link>
-                  {author.title && <span className="hidden md:inline">, {author.title}</span>}
+                  {publicAuthor ? (
+                    <Link href={`/author/${author.slug}`} className="font-extrabold text-ink hover:underline">
+                      {author.name}
+                    </Link>
+                  ) : (
+                    <span className="font-extrabold text-ink">{author.name}</span>
+                  )}
+                  {publicAuthor && author.title && <span className="hidden md:inline">, {author.title}</span>}
                 </p>
                 <p className="text-muted">
                   <time dateTime={article.publishedAt?.toISOString()}>{formatDateTime(article.publishedAt)}</time>
@@ -330,26 +374,36 @@ export default async function ArticlePage({ params }: Props) {
 
             {tags.length > 0 && (
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-1" aria-label="Topics">
-                {tags.map((t) => (
-                  <li key={t}>
-                    <Link href={tagHref(t)} className="inline-flex py-1 text-[13px] font-bold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
-                      {tagName(t)}
-                    </Link>
-                  </li>
-                ))}
+                {tags.map((t) => {
+                  const slug = tagSlug(t);
+                  const href = sectionSlugs.has(slug) ? `/${slug}` : indexedSet.has(slug) ? tagHref(t) : null;
+                  return (
+                    <li key={t}>
+                      {href ? (
+                        <Link href={href} className="inline-flex py-1 text-[13px] font-bold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
+                          {tagName(t)}
+                        </Link>
+                      ) : (
+                        <span className="inline-flex py-1 text-[13px] font-semibold text-muted">{tagName(t)}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
-            <div className="mt-8 flex items-start gap-4 border-t border-line pt-5">
-              {author.avatarUrl && <Avatar name={author.name} url={author.avatarUrl} size={52} />}
-              <div className="text-[15px] leading-normal">
-                <p className="font-extrabold text-ink">{author.name}</p>
-                <p className="text-muted">{author.bio ?? `${author.name} reports for ${SITE_NAME}.`}</p>
-                <Link href={`/author/${author.slug}`} className="mt-1.5 inline-block text-sm font-bold text-ink underline underline-offset-4 hover:text-teal">
-                  More from {author.name.split(" ")[0]}
-                </Link>
+            {publicAuthor && (
+              <div className="mt-8 flex items-start gap-4 border-t border-line pt-5">
+                {author.avatarUrl && <Avatar name={author.name} url={author.avatarUrl} size={52} />}
+                <div className="text-[15px] leading-normal">
+                  <p className="font-extrabold text-ink">{author.name}</p>
+                  <p className="text-muted">{author.bio ?? `${author.name} reports for ${SITE_NAME}.`}</p>
+                  <Link href={`/author/${author.slug}`} className="mt-1.5 inline-block text-sm font-bold text-ink underline underline-offset-4 hover:text-teal">
+                    More from {author.name.split(" ")[0]}
+                  </Link>
+                </div>
               </div>
-            </div>
+            )}
 
             <SupportCard className="mt-8" />
           </div>

@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { ElectionResults } from "@/components/ElectionResults";
 import { publicElectionResults } from "@/lib/election-results";
 import { DEMO_RESULTS, ELECTION_PATH, ELECTION_SOURCE } from "@/lib/elections";
 import { ldJson, pageMeta, webPageLd } from "@/lib/seo";
+import { SITE_NAME } from "@/lib/site";
 import { siteUrl } from "@/lib/utils";
 
 const DESCRIPTION = "Explore verified municipal PR results by province and municipality, with vote shares, source links and count status.";
@@ -25,6 +27,7 @@ export default async function ElectionsPage({ searchParams }: Props) {
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-8 md:px-6">
       {!demo && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />}
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: "SA Elections 2026" }]} className="mb-3" />
       {demo && <div role="note" className="mb-6 border-2 border-amber-500 bg-amber-50 p-4 font-bold text-amber-950">DEMO PREVIEW — all figures and party names below are fictional. These are not election results. <Link href={ELECTION_PATH} className="ml-2 underline">Return to verified results</Link></div>}
       <header className="border-b-[3px] border-ink pb-6">
         <p className="kicker">South Africa · Local elections 2026</p>

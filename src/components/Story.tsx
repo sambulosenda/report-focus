@@ -33,6 +33,7 @@ export function StoryImage({
   className,
   priority,
   sizes = CARD_SIZES,
+  fallbackAlt = false,
 }: {
   story: StoryCard;
   ratio?: keyof typeof RATIO;
@@ -40,6 +41,8 @@ export function StoryImage({
   priority?: boolean;
   /** How wide the picture is drawn, so phones download a small copy. */
   sizes?: string;
+  /** Fall back to the headline when heroAlt is empty (for standalone image links such as the homepage lead). */
+  fallbackAlt?: boolean;
 }) {
   // No picture means no picture: a story without art runs as text rather than behind a placeholder.
   if (!story.heroImage) return null;
@@ -47,7 +50,7 @@ export function StoryImage({
     <span className={cn("relative block overflow-hidden bg-mist", RATIO[ratio], className)}>
       <Image
         src={story.heroImage}
-        alt={story.heroAlt ?? ""}
+        alt={story.heroAlt || (fallbackAlt ? story.title : "")}
         fill
         sizes={sizes}
         priority={priority}
@@ -91,6 +94,53 @@ export function SectionHeader({ title, href, more = "More", className }: { title
         </Link>
       )}
     </div>
+  );
+}
+
+/**
+ * Responsive homepage stack story: renders once in the DOM (no duplicate <h2> or <a> links).
+ * On phones it lays out as a compact thumbnail row; on tablets/desktop as a vertical stack card.
+ */
+export function ResponsiveStackStory({
+  story,
+  withDesktopImage,
+  size = "md",
+  hideOnMobile = false,
+}: {
+  story: StoryCard;
+  withDesktopImage?: boolean;
+  size?: "md" | "lg";
+  hideOnMobile?: boolean;
+}) {
+  return (
+    <Link
+      href={storyHref(story)}
+      className={cn(
+        "story-link group gap-3 border-t border-line py-3.5 md:flex-col md:gap-1.5 md:border-b md:border-t-0 md:first:pt-0",
+        hideOnMobile ? "hidden md:flex" : "flex",
+      )}
+    >
+      {story.heroImage && (
+        <span
+          className={cn(
+            "relative flex-none order-last w-[104px] md:order-first md:w-full md:mb-0.5",
+            !withDesktopImage && "md:hidden",
+          )}
+        >
+          <StoryImage
+            story={story}
+            ratio="16/9"
+            className="aspect-[4/3] md:aspect-video"
+            sizes={withDesktopImage ? "(min-width: 1280px) 320px, (min-width: 768px) 33vw, 104px" : "104px"}
+          />
+        </span>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-1.5">
+        <Kicker story={story} className="text-[11px] md:text-xs" />
+        <h2 className={cn("story-title headline text-lg leading-[1.28]", size === "lg" && "md:text-[22px] md:leading-[1.2]")}>{story.title}</h2>
+        <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
+      </div>
+    </Link>
   );
 }
 

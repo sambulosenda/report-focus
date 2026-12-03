@@ -2,17 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { emailIsLive } from "@/lib/email";
+import { donateUrl } from "@/lib/ads";
 import { AdSlot } from "@/components/AdSlot";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { FollowCard } from "@/components/FollowCard";
 import { Kicker, NumberedList, RiverStory, SectionTitle, StoryImage, storyHref } from "@/components/Story";
 import { LoadMore } from "@/components/StoryGrid";
 import { TipForm } from "@/components/TipForm";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdown } from "@/lib/markdown";
-import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
-import { tagHref, tagName } from "@/lib/tags";
-import { categoryBySlug, countInCategory, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
-import { INFO_PAGES } from "@/lib/site";
+import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedDescription, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
+import { tagHref, tagName, tagSlug } from "@/lib/tags";
+import { allCategories, categoryBySlug, countInCategory, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
+import { indexedTopics } from "@/lib/topic-queries";
+import { INFO_PAGES, SITE_NAME } from "@/lib/site";
 import { dayOffset, formatDate, formatTime, siteUrl, timeAgo } from "@/lib/utils";
 
 const RIVER = 10;
@@ -29,7 +32,7 @@ export async function generateMetadata({ params, pageNumber = 1 }: Props): Promi
     }
     const path = sectionPath(cat.slug, pageNumber);
     const title = pagedTitle(`${cat.name} News`, pageNumber);
-    return pageMeta({ title, description: sectionMetaDescription(cat), path, noNewsIndex: true });
+    return pageMeta({ title, description: pagedDescription(sectionMetaDescription(cat), pageNumber), path, noNewsIndex: true });
   }
   const info = INFO_PAGES[slug];
   return info ? pageMeta({ title: info.title, description: metaDescription(info.description), path: `/${slug}`, noindex: info.noindex, noNewsIndex: true }) : NOT_FOUND_METADATA;
@@ -50,12 +53,15 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
   if (!cat) {
     const info = INFO_PAGES[slug];
     if (!info) return redirectLegacyOrNotFound(`/${slug}`);
+    const body = slug === "about" && !donateUrl()
+      ? info.body.replace(" and by readers who [support our work](/support)", "")
+      : info.body;
     return (
       <InfoPage
         slug={slug}
         title={info.title}
         description={metaDescription(info.description)}
-        body={info.body}
+        body={body}
         form={slug === "tips" ? <TipForm /> : undefined}
       />
     );
@@ -63,11 +69,22 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
 
   const page = pageNumber;
   const topCount = page === 1 ? 3 : 0;
-  const [stories, topics, rawPopular] = await Promise.all([
+  const [stories, rawTopics, rawPopular, indexed, cats] = await Promise.all([
     storiesInCategory(cat.id, topCount + RIVER + 1, page === 1 ? 0 : 3 + (page - 1) * RIVER),
-    trendingTags(5, cat.id),
+    trendingTags(12, cat.id),
     mostRead(12, cat.id),
+    indexedTopics(),
+    allCategories(),
   ]);
+  const indexedSet = new Set(indexed.map(([s]) => s));
+  const sectionSlugs = new Set(cats.map((c) => c.slug));
+  const topics = rawTopics
+    .map((t) => {
+      const s = tagSlug(t.slug);
+      return { ...t, slug: s, href: sectionSlugs.has(s) ? `/${s}` : indexedSet.has(s) ? tagHref(s) : null };
+    })
+    .filter((t): t is { slug: string; label: string; href: string } => t.href !== null && t.slug !== cat.slug)
+    .slice(0, 5);
   const top = stories.slice(0, topCount);
   // Lead with the newest story that has a picture, so a text-only story doesn't leave a hole beside the stack.
   const withArt = top.findIndex((s) => s.heroImage);
@@ -80,9 +97,10 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
   // A page past the last story would be an empty "soft 404" to Google.
   if (page > 1 && !river.length) notFound();
   const hasNext = stories.length > topCount + RIVER;
-  const description = sectionMetaDescription(cat);
+  const description = pagedDescription(sectionMetaDescription(cat), page);
+  const heading = pagedTitle(`${cat.name} News`, page);
   const ld = collectionLd({
-    name: `${cat.name} News`,
+    name: heading,
     url: siteUrl(sectionPath(cat.slug, page)),
     description,
     stories,
@@ -91,14 +109,15 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-6 md:px-6 md:pt-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: heading }]} className="mb-3" />
       <header className="flex flex-wrap items-end justify-between gap-4 border-b-[3px] border-ink pb-[18px]">
         <div>
-          <h1 className="text-[32px] font-extrabold leading-none tracking-[-0.02em] md:text-[44px]">{cat.name} News</h1>
+          <h1 className="text-[32px] font-extrabold leading-none tracking-[-0.02em] md:text-[44px]">{heading}</h1>
           {cat.description && <p className="mt-2.5 max-w-2xl text-base text-ink-2">{cat.description}</p>}
           {topics.length > 0 && (
             <nav aria-label={`${cat.name} topics`} className="mt-3 flex flex-wrap gap-x-5">
               {topics.map((t) => (
-                <Link key={t.slug} href={tagHref(t.slug)} className="inline-flex h-[34px] items-center text-[13px] font-bold hover:underline">
+                <Link key={t.slug} href={t.href} className="inline-flex h-[34px] items-center text-[13px] font-bold hover:underline">
                   {tagName(t.label)}
                 </Link>
               ))}
@@ -183,6 +202,7 @@ function InfoPage({ slug, title, description, body, form }: { slug: string; titl
   return (
     <div className="mx-auto max-w-[780px] px-4 pb-16 pt-8 md:px-6 md:pt-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: title }]} className="mb-3" />
       <h1 className="headline border-b-[3px] border-ink pb-[18px] text-[32px] leading-[1.1] md:text-[44px]">{title}</h1>
       <div className="article-body mt-8" dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }} />
       {form}

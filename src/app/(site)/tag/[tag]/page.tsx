@@ -2,11 +2,13 @@ import { indexedTopics } from "@/lib/topic-queries";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { CardStory, RiverStory } from "@/components/Story";
 import { FollowCard } from "@/components/FollowCard";
 import { topicFollowList } from "@/lib/following";
 import { categoryBySlug, storiesByTag } from "@/lib/queries";
 import { collectionLd, ldJson, NOT_FOUND_METADATA, pageMeta, topicMetaDescription } from "@/lib/seo";
+import { SITE_NAME } from "@/lib/site";
 import { tagName, tagSlug } from "@/lib/tags";
 import { siteUrl, timeAgo } from "@/lib/utils";
 
@@ -58,6 +60,7 @@ export default async function TagPage({ params }: Props) {
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-6 md:px-6 md:pt-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: name }]} className="mb-3" />
       <header className="border-b-[3px] border-ink pb-[18px]">
         <p className="kicker">Full coverage</p>
         <h1 className="mt-2 text-[32px] font-extrabold leading-none tracking-[-0.02em] md:text-[44px]">{name}</h1>

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { VideoWatch } from "@/components/VideoWatch";
 import { storiesOfKind } from "@/lib/queries";
-import { collectionLd, ldJson, pageMeta } from "@/lib/seo";
+import { collectionLd, isWireByline, ldJson, pageMeta } from "@/lib/seo";
+import { SITE_NAME } from "@/lib/site";
 import { db } from "@/db";
 import { articles } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -10,8 +12,8 @@ import { siteUrl } from "@/lib/utils";
 const DESCRIPTION = "Watch the latest video reporting from Report Focus News on Zimbabwe, South Africa and Africa.";
 
 export async function generateMetadata(): Promise<Metadata> {
-  // An empty video page is thin content, so it stays out of search results until there is a video.
-  const hasVideo = (await storiesOfKind(["video"], 1)).length > 0;
+  // An empty video page is thin content, so it stays out of search results until there is an indexable video.
+  const hasVideo = (await storiesOfKind(["video"], 10)).some((v) => !isWireByline(v.author.name));
   return pageMeta({ title: "Video", description: DESCRIPTION, path: "/video", noindex: !hasVideo, noNewsIndex: true });
 }
 
@@ -33,6 +35,11 @@ export default async function VideoHub() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="sr-only">Video</h1>
+      <div className="bg-teal-deep">
+        <div className="mx-auto max-w-[1280px] px-4 pt-4 md:px-6">
+          <Breadcrumbs dark items={[{ label: SITE_NAME, href: "/" }, { label: "Video" }]} />
+        </div>
+      </div>
       <VideoWatch
         headingLevel="h2"
         video={{ ...first, videoUrl: full?.videoUrl ?? null, categoryName: first.category?.name }}

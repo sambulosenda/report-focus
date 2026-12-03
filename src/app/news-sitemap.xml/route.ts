@@ -29,9 +29,10 @@ export async function GET() {
     // Agency stories are noindex (see isWireByline), so Google News doesn't get them either.
     .filter((s) => !isWireByline(s.author))
     .map((s) => {
-      return `<url><loc>${esc(siteUrl(`/${s.section ?? "news"}/${s.slug}`))}</loc><news:news><news:publication><news:name>${esc(SITE_NAME)}</news:name><news:language>en</news:language></news:publication><news:publication_date>${s.publishedAt?.toISOString()}</news:publication_date><news:title>${esc(s.title)}</news:title></news:news>${s.heroImage ? `<image:image><image:loc>${esc(absoluteUrl(s.heroImage))}</image:loc></image:image>` : ""}</url>`;
+      const img = s.heroImage && !/\.svg($|\?)/i.test(s.heroImage) ? `<image:image><image:loc>${esc(absoluteUrl(s.heroImage))}</image:loc></image:image>` : "";
+      return `<url><loc>${esc(siteUrl(`/${s.section ?? "news"}/${s.slug}`))}</loc><news:news><news:publication><news:name>${esc(SITE_NAME)}</news:name><news:language>en</news:language></news:publication><news:publication_date>${s.publishedAt?.toISOString()}</news:publication_date><news:title>${esc(s.title)}</news:title></news:news>${img}</url>`;
     })
     .join("");
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${urls}</urlset>`;
-  return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300" } });
+  return new Response(xml, { headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=300, stale-while-revalidate=600" } });
 }

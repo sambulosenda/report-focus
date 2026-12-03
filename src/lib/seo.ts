@@ -6,8 +6,8 @@ import { siteUrl } from "@/lib/utils";
 /** Branded card used when a page or story has no picture of its own. */
 export const SHARE_IMAGE = { url: "/share-image.png", width: 1200, height: 630, alt: SITE_NAME };
 
-/** Wide wordmark Google shows for the publisher of a story. */
-export const PUBLISHER_LOGO = { url: "/publisher-logo.png", width: 600, height: 60 };
+/** Square newsroom logo meeting Google's >=112×112 Organization.logo requirement. */
+export const PUBLISHER_LOGO = { url: "/web-app-manifest-512x512.png", width: 512, height: 512 };
 
 /** A site path or full URL as a full URL. */
 export function absoluteUrl(pathOrUrl: string) {
@@ -28,9 +28,22 @@ export function publisherLd() {
   };
 }
 
+/** The site node referenced by isPartOf across all pages. */
+export function websiteLd() {
+  return {
+    "@type": "WebSite",
+    "@id": siteUrl("/#website"),
+    name: SITE_NAME,
+    alternateName: "Report Focus",
+    url: siteUrl("/"),
+    inLanguage: "en",
+    publisher: { "@id": orgId() },
+  };
+}
+
 /**
- * The full description of the newsroom for the homepage: its policies, contacts and social accounts.
- * Search engines and AI answer engines read these to judge who stands behind the reporting.
+ * The full description of the newsroom for the homepage and About/Contact pages: its policies,
+ * contacts and social accounts. Search engines and AI answer engines read these to judge who stands behind the reporting.
  */
 export function organizationLd() {
   const contact = (contactType: string, email: string) => ({ "@type": "ContactPoint", contactType, email });
@@ -49,8 +62,10 @@ export function organizationLd() {
     email: CONTACT.editor,
     publishingPrinciples: siteUrl("/standards"),
     ethicsPolicy: siteUrl("/standards"),
+    verificationFactCheckingPolicy: siteUrl("/standards"),
     correctionsPolicy: siteUrl("/corrections"),
     masthead: siteUrl("/about"),
+    ownershipFundingInfo: siteUrl("/about"),
     actionableFeedbackPolicy: siteUrl("/contact"),
     contactPoint: [
       contact("newsroom", CONTACT.editor),
@@ -204,6 +219,7 @@ export function collectionLd({ name, url, description, stories }: { name: string
         name,
         url,
         description,
+        inLanguage: "en",
         isPartOf: { "@id": siteUrl("/#website") },
         publisher: { "@id": orgId() },
         mainEntity: {
@@ -218,6 +234,8 @@ export function collectionLd({ name, url, description, stories }: { name: string
           { "@type": "ListItem", position: 2, name, item: url },
         ],
       },
+      websiteLd(),
+      publisherLd(),
     ],
   };
 }
@@ -233,11 +251,12 @@ export const RSS_ALTERNATE = { "application/rss+xml": [{ url: "/feed.xml", title
 /**
  * Used when a page calls notFound(). The missing page's own metadata has to say this too:
  * otherwise the browser puts the homepage title back after the page loads.
+ * Leaving robots empty overrides the site-wide index tag while letting Next.js emit a single noindex tag.
  */
 export const NOT_FOUND_METADATA: Metadata = {
   title: "Page not found",
   description: NOT_FOUND_DESCRIPTION,
-  robots: { index: false, follow: true },
+  robots: "",
 };
 
 /** Large pictures in Google Discover and Top Stories, and full-length snippets. */
@@ -281,12 +300,13 @@ export function pageMeta({ title, absoluteTitle, description, path, image, noind
       ? [{ url: image.url, alt: image.alt ?? title }]
       : [SHARE_IMAGE];
   // The homepage canonical is written in the page itself. Next drops the trailing slash on "/".
+  // Never pair noindex with a canonical URL: conflicting signals can leak noindex onto the canonical target.
   const home = path === "/";
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
     // A page's alternates replace the site's, so the RSS feed link is repeated here.
-    alternates: { ...(home ? {} : { canonical: path }), types: RSS_ALTERNATE },
+    alternates: { ...(home || noindex ? {} : { canonical: path }), types: RSS_ALTERNATE },
     robots: noindex ? { index: false, follow: true } : ROBOTS,
     // Custom crawler directives must be separate meta tags, not nested in googleBot.
     ...(noNewsIndex ? { other: { "googlebot-news": "noindex" } } : {}),
@@ -345,6 +365,7 @@ export function webPageLd({
   description?: string;
   breadcrumbName?: string;
 }) {
+  const isOrgPage = type === "AboutPage" || type === "ContactPage";
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -356,7 +377,7 @@ export function webPageLd({
         description,
         inLanguage: "en",
         isPartOf: { "@id": siteUrl("/#website") },
-        ...(type === "AboutPage" || type === "ContactPage" ? { mainEntity: { "@id": orgId() } } : { publisher: { "@id": orgId() } }),
+        ...(isOrgPage ? { mainEntity: { "@id": orgId() } } : { publisher: { "@id": orgId() } }),
       },
       {
         "@type": "BreadcrumbList",
@@ -365,6 +386,8 @@ export function webPageLd({
           { "@type": "ListItem", position: 2, name: breadcrumbName ?? name, item: url },
         ],
       },
+      websiteLd(),
+      isOrgPage ? organizationLd() : publisherLd(),
     ],
   };
 }
@@ -377,4 +400,9 @@ export function pagedPath(path: string, page: number) {
 /** Adds ", Page N" after page 1 so paginated listings never share duplicate title tags. */
 export function pagedTitle(title: string, page: number) {
   return page > 1 ? `${title}, Page ${page}` : title;
+}
+
+/** Prefixes "Page N — " after page 1 so paginated listings never share duplicate meta descriptions. */
+export function pagedDescription(description: string, page: number) {
+  return page > 1 ? metaDescription(`Page ${page} — ${description}`) : description;
 }
