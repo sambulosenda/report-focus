@@ -44,17 +44,30 @@ function changeBookmark(article: Pick<Bookmark, "id" | "title" | "href">, save: 
   window.dispatchEvent(new Event(CHANGE));
 }
 
-export function SaveArticleButton({ id, title, href }: Pick<Bookmark, "id" | "title" | "href">) {
+export function SaveArticleButton({
+  id,
+  title,
+  href,
+  className = "my-2",
+  compact = false,
+}: Pick<Bookmark, "id" | "title" | "href"> & { className?: string; compact?: boolean }) {
   const { bookmarks, ready } = useBookmarks();
   const [error, setError] = useState("");
   const saved = bookmarks.some((item) => item.id === id);
   return (
-    <div className="my-2">
+    <div className={className}>
       <button type="button" disabled={!ready} aria-pressed={saved}
         onClick={() => { try { changeBookmark({ id, title, href }, !saved); setError(""); } catch (e) { setError((e as Error).message); } }}
-        className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-teal hover:underline disabled:opacity-50">
-        <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5"><path d="M3 2h12v16l-6-4-6 4V2Z" /></svg>
-        {saved ? "Saved — remove" : "Save article"}
+        className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-sm font-bold text-teal hover:underline disabled:opacity-50">
+        <svg aria-hidden="true" width="16" height="18" viewBox="0 0 18 20" fill={saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5"><path d="M3 2h12v16l-6-4-6 4V2Z" /></svg>
+        {compact ? (
+          <>
+            <span className="sm:hidden">{saved ? "Saved" : "Save"}</span>
+            <span className="hidden sm:inline">{saved ? "Saved — remove" : "Save article"}</span>
+          </>
+        ) : (
+          saved ? "Saved — remove" : "Save article"
+        )}
       </button>
       <span role="status" className="sr-only">{ready && saved ? "Article saved on this device." : ""}</span>
       {error && <p role="alert" className="text-sm text-brand">{error}</p>}

@@ -40,7 +40,7 @@ import {
   storyDescription,
 } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
-import { tagHref } from "@/lib/tags";
+import { tagHref, tagName } from "@/lib/tags";
 import { excerpt, formatDateTime, formatTime, readingTime, siteUrl, timeAgo } from "@/lib/utils";
 import { videoEmbedUrl } from "@/lib/video";
 
@@ -255,8 +255,16 @@ export default async function ArticlePage({ params }: Props) {
                 </p>
               </div>
             </div>
-            <ShareButtons url={url} title={article.title} className="mt-3 justify-between border-y border-line py-2 md:mt-0 md:justify-start md:border-0 md:py-0" />
-            <SaveArticleButton id={article.id} title={article.title} href={`/${canonicalSection}/${article.slug}`} />
+            <div className="mt-3.5 flex items-center justify-between gap-2 border-y border-line py-1 md:mt-0 md:justify-start md:gap-3 md:border-0 md:py-0">
+              <ShareButtons url={url} title={article.title} className="-ml-2.5 md:mx-0" />
+              <SaveArticleButton
+                id={article.id}
+                title={article.title}
+                href={`/${canonicalSection}/${article.slug}`}
+                className="flex-none md:border-l md:border-line md:pl-3.5"
+                compact
+              />
+            </div>
           </div>
         </header>
 
@@ -277,7 +285,8 @@ export default async function ArticlePage({ params }: Props) {
             {(article.heroCaption || article.heroCredit) && (
               <figcaption className="px-4 pt-2 text-xs leading-[1.45] text-muted md:mt-2.5 md:px-0 md:pt-0 md:text-[13px]">
                 {article.heroCaption}
-                {article.heroCredit && <span className="text-[#6b7280]"> {article.heroCredit}</span>}
+                {article.heroCaption && article.heroCredit && <span aria-hidden className="mx-1.5 text-[#9ca3af]">·</span>}
+                {article.heroCredit && <span className="font-medium text-[#6b7280]">{article.heroCredit}</span>}
               </figcaption>
             )}
           </figure>
@@ -323,8 +332,8 @@ export default async function ArticlePage({ params }: Props) {
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-1" aria-label="Topics">
                 {tags.map((t) => (
                   <li key={t}>
-                    <Link href={tagHref(t)} className="inline-flex py-1 text-[13px] font-bold capitalize text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
-                      {t}
+                    <Link href={tagHref(t)} className="inline-flex py-1 text-[13px] font-bold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
+                      {tagName(t)}
                     </Link>
                   </li>
                 ))}

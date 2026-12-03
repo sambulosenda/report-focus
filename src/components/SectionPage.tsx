@@ -10,7 +10,7 @@ import { TipForm } from "@/components/TipForm";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdown } from "@/lib/markdown";
 import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
-import { tagHref } from "@/lib/tags";
+import { tagHref, tagName } from "@/lib/tags";
 import { categoryBySlug, countInCategory, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
 import { INFO_PAGES } from "@/lib/site";
 import { dayOffset, formatDate, formatTime, siteUrl, timeAgo } from "@/lib/utils";
@@ -63,16 +63,19 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
 
   const page = pageNumber;
   const topCount = page === 1 ? 3 : 0;
-  const [stories, topics, popular] = await Promise.all([
+  const [stories, topics, rawPopular] = await Promise.all([
     storiesInCategory(cat.id, topCount + RIVER + 1, page === 1 ? 0 : 3 + (page - 1) * RIVER),
     trendingTags(5, cat.id),
-    mostRead(5, cat.id),
+    mostRead(12, cat.id),
   ]);
   const top = stories.slice(0, topCount);
   // Lead with the newest story that has a picture, so a text-only story doesn't leave a hole beside the stack.
   const withArt = top.findIndex((s) => s.heroImage);
   if (withArt > 0) top.unshift(...top.splice(withArt, 1));
   const [lead, ...second] = top;
+  const topIds = new Set(top.map((s) => s.id));
+  const distinctPopular = rawPopular.filter((s) => !topIds.has(s.id));
+  const popular = (distinctPopular.length >= 3 ? distinctPopular : rawPopular).slice(0, 5);
   const river = stories.slice(topCount, topCount + RIVER);
   // A page past the last story would be an empty "soft 404" to Google.
   if (page > 1 && !river.length) notFound();
@@ -95,8 +98,8 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
           {topics.length > 0 && (
             <nav aria-label={`${cat.name} topics`} className="mt-3 flex flex-wrap gap-x-5">
               {topics.map((t) => (
-                <Link key={t.slug} href={tagHref(t.slug)} className="inline-flex h-[34px] items-center text-[13px] font-bold capitalize hover:underline">
-                  {t.label}
+                <Link key={t.slug} href={tagHref(t.slug)} className="inline-flex h-[34px] items-center text-[13px] font-bold hover:underline">
+                  {tagName(t.label)}
                 </Link>
               ))}
             </nav>

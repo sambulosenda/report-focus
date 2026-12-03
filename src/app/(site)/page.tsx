@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { excerpt, formatTime, siteUrl } from "@/lib/utils";
 import { ldJson, organizationLd, orgId, pageMeta } from "@/lib/seo";
-import { tagHref } from "@/lib/tags";
-import { HOME_DESCRIPTION, HOME_TITLE, SITE_NAME } from "@/lib/site";
+import { tagHref, tagName } from "@/lib/tags";
+import { HOME_DESCRIPTION, HOME_TITLE, orderSections, SITE_NAME } from "@/lib/site";
 import { AdSlot } from "@/components/AdSlot";
 import { NewsletterBand } from "@/components/NewsletterForm";
 import { emailIsLive } from "@/lib/email";
@@ -21,11 +21,11 @@ import {
   storyHref,
 } from "@/components/Story";
 import {
+  allCategories,
   currentLiveStory,
   homeTop,
   newestLiveUpdate,
   mostRead,
-  navCategories,
   relatedStories,
   sectionRails,
   storiesOfKind,
@@ -63,15 +63,16 @@ function siteLd() {
 }
 
 export default async function HomePage() {
-  const [front, popular, cats, videos, opinion, live, chips] = await Promise.all([
+  const [front, popular, rawCats, videos, opinion, live, chips] = await Promise.all([
     homeTop(5),
-    mostRead(8),
-    navCategories(),
+    mostRead(15),
+    allCategories(),
     storiesOfKind(["video"], 5),
     storiesOfKind(["analysis", "opinion", "explainer"], 3),
     currentLiveStory(),
     trendingTags(6),
   ]);
+  const cats = orderSections(rawCats);
 
   const { lead } = front;
   const stack = front.stack.filter((s) => s !== undefined);
@@ -85,15 +86,22 @@ export default async function HomePage() {
   }
 
   const shown = new Set(stack.map((s) => s.id));
+  const aboveFold = new Set([lead.id, ...shown]);
   const bullets = (await relatedStories(lead.id, lead.categoryId, lead.tags, 2 + stack.length, "video")).filter((s) => !shown.has(s.id)).slice(0, 2);
-  const top = popular.slice(0, 8);
+  // Keep Top Stories distinct from the lead and left-hand headline stack above the fold.
+  const distinctPopular = popular.filter((s) => !aboveFold.has(s.id));
+  const top = (distinctPopular.length >= 5 ? distinctPopular : popular).slice(0, 8);
   // When the live story is already the lead, point to its newest post instead of repeating the headline.
   const liveLatest = live && live.id === lead.id ? await newestLiveUpdate(live.id) : undefined;
 
   const rails = await sectionRails(cats, 4);
   const blocks = cats.map((c) => ({ cat: c, stories: rails.get(c.id) ?? [] })).filter((b) => b.stories.length > 0);
   const row1 = blocks.slice(0, 3);
-  const row2 = blocks.slice(3);
+  const extra = blocks.slice(3);
+  // Avoid single-story stub cards in the secondary grid when plenty of fuller desks exist, and balance 3-column rows.
+  const fuller = extra.filter((b) => b.stories.length >= 2);
+  const candidateRow2 = fuller.length >= 3 ? fuller : extra;
+  const row2 = candidateRow2.length > 6 ? candidateRow2.slice(0, Math.floor(candidateRow2.length / 3) * 3) : candidateRow2;
 
   return (
     <>
@@ -102,19 +110,20 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(siteLd()) }} />
 
       {chips.length > 0 && (
-        <div className="border-b border-line">
-          <div className="no-scrollbar mx-auto flex max-w-[1280px] items-center gap-5 overflow-x-auto px-4 py-2.5 md:flex-wrap md:overflow-visible md:px-6">
+        <div className="relative border-b border-line">
+          <div className="no-scrollbar mx-auto flex max-w-[1280px] items-center gap-5 overflow-x-auto px-4 py-2.5 pr-10 md:flex-wrap md:overflow-visible md:px-6">
             <span className="flex-none text-xs font-extrabold uppercase tracking-[0.08em] text-muted">Full coverage</span>
             {chips.map((c) => (
               <Link
                 key={c.slug}
                 href={tagHref(c.slug)}
-                className="flex-none py-1 text-[13px] font-semibold capitalize text-ink hover:underline"
+                className="flex-none py-1 text-[13px] font-semibold text-ink hover:underline"
               >
-                {c.label}
+                {tagName(c.label)}
               </Link>
             ))}
           </div>
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white to-transparent md:hidden" />
         </div>
       )}
 
@@ -237,7 +246,7 @@ export default async function HomePage() {
 
       <div className="mb-7 md:mb-0">
         {emailIsLive() && <NewsletterBand />}
-        <WhatsAppJoin placement="home" />
+        <WhatsAppJoin placement="home" standalone={!emailIsLive()} />
       </div>
     </>
   );

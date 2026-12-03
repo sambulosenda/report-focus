@@ -100,19 +100,19 @@ export function MobileMenu({ sections, channelUrl, newsletters }: Props) {
             ))}
           </nav>
           <div className="flex flex-none flex-col gap-2.5 border-t border-line bg-white p-4">
-            <Link href="/login" className="flex h-[46px] items-center justify-center bg-teal text-[15px] font-bold text-white hover:bg-teal-hover">
-              Sign in
-            </Link>
+            {channelUrl && (
+              <a href={channelUrl} target="_blank" rel="noopener noreferrer" className="flex h-[46px] items-center justify-center bg-teal text-[15px] font-bold text-white hover:bg-teal-hover">
+                Get the briefing on WhatsApp
+              </a>
+            )}
             {newsletters && (
               <Link href="/newsletters" className="flex h-[46px] items-center justify-center border border-[#9ca3af] text-[15px] font-bold text-ink">
                 Get The Morning Focus newsletter
               </Link>
             )}
-            {channelUrl && (
-              <a href={channelUrl} target="_blank" rel="noopener noreferrer" className="flex h-[46px] items-center justify-center border border-[#9ca3af] text-[15px] font-bold text-ink">
-                Get the briefing on WhatsApp
-              </a>
-            )}
+            <Link href="/login" className="py-1 text-center text-xs font-semibold text-muted hover:text-ink">
+              Newsroom sign in
+            </Link>
           </div>
         </div>
       )}

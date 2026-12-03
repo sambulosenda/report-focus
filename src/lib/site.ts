@@ -477,6 +477,34 @@ export function helpLinks(channelUrl: string | null) {
   return [...FOOTER_LINKS.help.slice(0, at + 1), item, ...FOOTER_LINKS.help.slice(at + 1)];
 }
 
+/** Canonical display order for sections across header navigation, homepage rails and footer. */
+export const SECTION_ORDER = [
+  "zimbabwe",
+  "south-africa",
+  "africa",
+  "world",
+  "politics",
+  "crime",
+  "business",
+  "us",
+  "technology",
+  "health",
+  "climate",
+  "sports",
+  "entertainment",
+] as const;
+
+/** Sort categories into the newsroom's editorial order, placing any new custom sections at the end. */
+export function orderSections<T extends { slug: string }>(cats: T[]): T[] {
+  const bySlug = new Map(cats.map((c) => [c.slug, c]));
+  const ordered = SECTION_ORDER.flatMap((slug) => {
+    const cat = bySlug.get(slug);
+    return cat ? [cat] : [];
+  });
+  const known = new Set<string>(SECTION_ORDER);
+  return [...ordered, ...cats.filter((c) => !known.has(c.slug))];
+}
+
 /** Top-level URLs that belong to pages, so no section may use them as its slug. */
 export const RESERVED_SLUGS = new Set([
   "saved", "elections",

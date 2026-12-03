@@ -14,7 +14,8 @@ import {
   webPageLd,
 } from "../src/lib/seo";
 import { topicIndex } from "../src/lib/topic-index";
-import { TAG_INDEX_MIN } from "../src/lib/tags";
+import { TAG_INDEX_MIN, tagName } from "../src/lib/tags";
+import { orderSections } from "../src/lib/site";
 
 test("metadata preserves abbreviations and does not invent sentence endings", () => {
   const samples = [
@@ -138,4 +139,22 @@ test("inline markdown images include dimensions to prevent layout shift", () => 
   assert.match(html, /width="1080"/);
   assert.match(html, /height="720"/);
   assert.match(html, /loading="lazy"/);
+});
+
+test("sections follow regional editorial order and tag acronyms preserve casing", () => {
+  const ordered = orderSections([
+    { slug: "us" },
+    { slug: "custom-desk" },
+    { slug: "africa" },
+    { slug: "zimbabwe" },
+    { slug: "south-africa" },
+  ]);
+  assert.deepEqual(
+    ordered.map((c) => c.slug),
+    ["zimbabwe", "south-africa", "africa", "us", "custom-desk"],
+  );
+  assert.equal(tagName("zanu pf"), "ZANU-PF");
+  assert.equal(tagName("zanu-pf"), "ZANU-PF");
+  assert.equal(tagName("saps"), "SAPS");
+  assert.equal(tagName("cyril ramaphosa"), "Cyril Ramaphosa");
 });
