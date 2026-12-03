@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { excerpt, formatTime, siteUrl } from "@/lib/utils";
-import { ldJson, organizationLd, orgId, pageMeta } from "@/lib/seo";
-import { tagHref, tagName } from "@/lib/tags";
-import { HOME_DESCRIPTION, HOME_TITLE, orderSections, SITE_NAME } from "@/lib/site";
+import { ldJson, organizationLd, pageMeta, websiteLd } from "@/lib/seo";
+import { tagHref, tagName, tagSlug } from "@/lib/tags";
+import { indexedTopics } from "@/lib/topic-queries";
+import { HOME_DESCRIPTION, HOME_TITLE, orderSections } from "@/lib/site";
 import { AdSlot } from "@/components/AdSlot";
 import { NewsletterBand } from "@/components/NewsletterForm";
 import { emailIsLive } from "@/lib/email";
@@ -12,11 +13,10 @@ import {
   Kicker,
   NumberedList,
   OpinionStory,
+  ResponsiveStackStory,
   SectionBlock,
   SectionTitle,
-  StackStory,
   StoryImage,
-  ThumbStory,
   VideoCard,
   storyHref,
 } from "@/components/Story";
@@ -47,32 +47,31 @@ export async function generateMetadata(): Promise<Metadata> {
 function siteLd() {
   return {
     "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "WebSite",
-        "@id": siteUrl("/#website"),
-        name: SITE_NAME,
-        alternateName: "Report Focus",
-        url: siteUrl("/"),
-        inLanguage: "en",
-        publisher: { "@id": orgId() },
-      },
-      organizationLd(),
-    ],
+    "@graph": [websiteLd(), organizationLd()],
   };
 }
 
 export default async function HomePage() {
-  const [front, popular, rawCats, videos, opinion, live, chips] = await Promise.all([
+  const [front, popular, rawCats, videos, opinion, live, rawChips, indexed] = await Promise.all([
     homeTop(5),
     mostRead(15),
     allCategories(),
     storiesOfKind(["video"], 5),
     storiesOfKind(["analysis", "opinion", "explainer"], 3),
     currentLiveStory(),
-    trendingTags(6),
+    trendingTags(12),
+    indexedTopics(),
   ]);
   const cats = orderSections(rawCats);
+  const sectionSlugs = new Set(cats.map((c) => c.slug));
+  const indexedSet = new Set(indexed.map(([s]) => s));
+  const chips = rawChips
+    .map((c) => {
+      const slug = tagSlug(c.slug);
+      return { ...c, slug, href: sectionSlugs.has(slug) ? `/${slug}` : indexedSet.has(slug) ? tagHref(slug) : null };
+    })
+    .filter((c): c is { slug: string; label: string; href: string } => c.href !== null)
+    .slice(0, 6);
 
   const { lead } = front;
   const stack = front.stack.filter((s) => s !== undefined);
@@ -116,7 +115,7 @@ export default async function HomePage() {
             {chips.map((c) => (
               <Link
                 key={c.slug}
-                href={tagHref(c.slug)}
+                href={c.href}
                 className="flex-none py-1 text-[13px] font-semibold text-ink hover:underline"
               >
                 {tagName(c.label)}
@@ -134,7 +133,7 @@ export default async function HomePage() {
           <article className="flex min-w-0 flex-col gap-2.5 md:col-span-2 md:gap-3 lg:order-2 lg:col-span-1">
             {lead.heroImage ? (
               <Link href={storyHref(lead)} aria-label={lead.title} className="relative -mx-4 block md:mx-0">
-                <StoryImage story={lead} priority sizes="(min-width: 1280px) 600px, (min-width: 1024px) 48vw, 100vw" />
+                <StoryImage story={lead} priority fallbackAlt sizes="(min-width: 1280px) 600px, (min-width: 1024px) 48vw, 100vw" />
                 {lead.kind === "live" && <LiveBadge className="absolute left-3 top-3 md:left-3.5 md:top-3.5" />}
               </Link>
             ) : (
@@ -173,18 +172,11 @@ export default async function HomePage() {
             )}
           </article>
 
-          {/* Headline stack: text on desktop, thumbnails on phones */}
-          <div className="min-w-0 lg:order-1">
-            <div className="md:hidden">
-              {stack.slice(0, 4).map((s) => (
-                <ThumbStory key={s.id} story={s} />
-              ))}
-            </div>
-            <div className="hidden flex-col md:flex">
-              {stack.map((s, i) => (
-                <StackStory key={s.id} story={s} withImage={i === 0} size={i === 0 ? "lg" : "md"} />
-              ))}
-            </div>
+          {/* Headline stack: single DOM list styled as thumbnails on phones and stacked cards on desktop */}
+          <div className="flex min-w-0 flex-col lg:order-1">
+            {stack.map((s, i) => (
+              <ResponsiveStackStory key={s.id} story={s} withDesktopImage={i === 0} size={i === 0 ? "lg" : "md"} hideOnMobile={i >= 4} />
+            ))}
           </div>
 
           {/* Top stories */}

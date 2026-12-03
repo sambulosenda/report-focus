@@ -19,10 +19,16 @@ const marked: Marked = new Marked({
     html({ text }: Tokens.HTML | Tokens.Tag) {
       return escapeHtml(text);
     },
+    // Article headlines own <h1>; any # heading inside Markdown becomes <h2> so a story never has multiple <h1>s.
+    heading({ tokens, depth }: Tokens.Heading) {
+      const level = Math.min(6, Math.max(2, depth));
+      return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
+    },
     link({ href, title, tokens }: Tokens.Link) {
       const text = this.parser.parseInline(tokens);
-      const external = /^https?:/i.test(href);
-      return `<a href="${escapeHtml(safeUrl(href))}"${title ? ` title="${escapeHtml(title)}"` : ""}${
+      const url = safeUrl(href);
+      const external = /^https?:/i.test(url) && !/^https?:\/\/(?:www\.)?reportfocusnews\.com(?:\/|$)/i.test(url);
+      return `<a href="${escapeHtml(url)}"${title ? ` title="${escapeHtml(title)}"` : ""}${
         external ? ' target="_blank" rel="noopener noreferrer"' : ""
       }>${text}</a>`;
     },

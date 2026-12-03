@@ -253,7 +253,7 @@ When we get something wrong, we fix it and say what changed. Read our [correctio
   },
   corrections: {
     title: "Corrections",
-    description: "How Report Focus News corrects its mistakes.",
+    description: "How Report Focus News handles factual errors, story updates, right-of-reply requests and reader complaints, and how to report a mistake.",
     body: `We work hard to get things right. When we get something wrong, we fix it quickly and say so.
 
 ## How we correct a story
@@ -282,7 +282,7 @@ If you are not happy with how we handled your correction, write to the Editor-in
   },
   privacy: {
     title: "Privacy policy",
-    description: "How Report Focus News collects and uses information.",
+    description: "How Report Focus News handles reader privacy, cookie-free analytics, confidential tips, newsletters, advertising partners and your data rights.",
     body: `_Last updated: 31 October 2026_
 
 This policy explains what information Report Focus News collects when you use this website, why we collect it and what we do with it. The site is owned and run by ${CONTACT.owner}, in ${CONTACT.city}, who is responsible for your information.
@@ -355,7 +355,7 @@ If we change this policy, we will update the date at the top of this page.`,
   },
   terms: {
     title: "Terms of use",
-    description: "The terms that apply when you read, share or use Report Focus News.",
+    description: "Terms of use for reading, quoting, sharing and republishing stories, photography and video from Report Focus News.",
     body: `_Last updated: 31 October 2026_
 
 These terms apply when you use reportfocusnews.com. By using the site, you agree to them. If you do not agree, please do not use the site.
@@ -421,7 +421,7 @@ For questions about these terms, email ${mail(CONTACT.editor)}.`,
   },
   cookies: {
     title: "Cookie settings",
-    description: "How Report Focus News uses cookies.",
+    description: "How Report Focus News uses essential newsroom cookies, cookie-free visitor stats via Umami and third-party advertising cookies.",
     body: `## Cookies we set
 
 One cookie keeps newsroom staff signed in. Readers get no cookies from Report Focus News itself.
@@ -438,8 +438,18 @@ Read our [privacy policy](/privacy) for more.`,
   },
   accessibility: {
     title: "Accessibility",
-    description: "Our commitment to an accessible website.",
-    body: "We want everyone to be able to read Report Focus News. The site is built to work with screen readers, keyboard navigation and browser zoom.\n\nIf something does not work for you, please tell us through the contact page.",
+    description: "Our commitment to making Report Focus News accessible with keyboard navigation, screen readers, browser zoom and high-contrast typography.",
+    body: `We want everyone to be able to read Report Focus News regardless of device, connection speed or assistive technology.
+
+## What we support
+
+- **Keyboard navigation**: Every link, menu, search box and form control can be reached with a keyboard, with visible focus outlines and a skip-to-content link at the top of every page.
+- **Screen readers**: Pages use semantic landmarks, ordered headings, descriptive link labels and text alternatives for editorial photography.
+- **Readable typography and contrast**: Stories use high-contrast text, generous line spacing and responsive sizing that works with browser zoom and reduced-motion preferences.
+
+## Report an accessibility problem
+
+If a page, chart, video or form does not work well with your assistive technology, email ${mail(CONTACT.editor)} or reach us through our [contact page](/contact). Tell us the page address and what happened so we can fix it.`,
   },
 };
 
@@ -458,7 +468,6 @@ export const FOOTER_LINKS = {
     { label: "Editorial standards", href: "/standards" },
     { label: "Corrections", href: "/corrections" },
     { label: "Newsletters", href: "/newsletters" },
-    { label: "Newsroom sign in", href: "/login" },
   ],
   legal: [
     { label: "Privacy policy", href: "/privacy" },

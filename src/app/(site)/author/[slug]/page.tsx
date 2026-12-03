@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache } from "react";
 import { eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { Avatar } from "@/components/Avatar";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { MailIcon } from "@/components/icons";
 import { RiverStory, SectionTitle } from "@/components/Story";
 import { LoadMore } from "@/components/StoryGrid";
@@ -18,9 +19,12 @@ import {
   ldJson,
   NOT_FOUND_METADATA,
   orgId,
+  pagedDescription,
   pagedPath,
   pagedTitle,
   pageMeta,
+  publisherLd,
+  websiteLd,
 } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { formatDate, pageParam, siteUrl } from "@/lib/utils";
@@ -41,7 +45,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (page > 1 && !hasStories) return NOT_FOUND_METADATA;
   return pageMeta({
     title: pagedTitle(a.name, page),
-    description: authorMetaDescription(a.name, a.bio),
+    description: pagedDescription(authorMetaDescription(a.name, a.bio), page),
     path: pagedPath(`/author/${a.slug}`, page),
     // A desk byline, unconfirmed username, or author with no published stories stays out of search.
     noindex: !hasPublicAuthorProfile(a) || !hasStories,
@@ -53,13 +57,17 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function AuthorPage({ params, searchParams }: Props) {
   const author = await getAuthor((await params).slug);
   if (!author) notFound();
-  const page = pageParam((await searchParams).page);
+  const rawPage = (await searchParams).page;
+  if (rawPage === "1") permanentRedirect(`/author/${author.slug}`);
+  const page = pageParam(rawPage);
   const stories = await storiesByAuthor(author.id, PER_PAGE + 1, (page - 1) * PER_PAGE);
   if (page > 1 && stories.length === 0) notFound();
   const first = author.name.split(" ")[0];
   const person = authorLd(author);
   const pageUrl = siteUrl(pagedPath(`/author/${author.slug}`, page));
-  const description = authorMetaDescription(author.name, author.bio);
+  const heading = pagedTitle(author.name, page);
+  const description = pagedDescription(authorMetaDescription(author.name, author.bio), page);
+  const newestDate = stories[0]?.publishedAt?.toISOString();
   // A profile page for each named writer, so search engines can tie their stories to them.
   const ld =
     person["@type"] === "Person"
@@ -69,10 +77,11 @@ export default async function AuthorPage({ params, searchParams }: Props) {
             {
               "@type": "ProfilePage",
               "@id": pageUrl,
-              name: pagedTitle(author.name, page),
+              name: heading,
               url: pageUrl,
               description,
               inLanguage: "en",
+              ...(newestDate ? { dateModified: newestDate } : {}),
               isPartOf: { "@id": siteUrl("/#website") },
               mainEntity: {
                 ...person,
@@ -88,6 +97,8 @@ export default async function AuthorPage({ params, searchParams }: Props) {
                 { "@type": "ListItem", position: 2, name: author.name, item: siteUrl(`/author/${author.slug}`) },
               ],
             },
+            websiteLd(),
+            publisherLd(),
           ],
         }
       : null;
@@ -95,6 +106,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   return (
     <div className="mx-auto max-w-[1080px] px-4 pb-16 pt-8 md:px-6 md:pb-[72px] md:pt-12">
       {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />}
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: heading }]} className="mb-3" />
       <section aria-label={`About ${author.name}`} className="flex flex-col items-start gap-5 border-b-[3px] border-ink pb-8 sm:flex-row sm:gap-7">
         {author.avatarUrl && (
           <>
@@ -107,7 +119,7 @@ export default async function AuthorPage({ params, searchParams }: Props) {
           </>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-          <h1 className="text-[32px] font-extrabold leading-[1.05] tracking-[-0.02em] md:text-[44px]">{author.name}</h1>
+          <h1 className="text-[32px] font-extrabold leading-[1.05] tracking-[-0.02em] md:text-[44px]">{heading}</h1>
           {author.title && <p className="text-base font-semibold text-ink-2">{author.title}</p>}
           {author.bio && <p className="mt-1 max-w-[640px] font-serif text-lg leading-[1.6]">{author.bio}</p>}
           <div className="mt-1.5 flex flex-wrap gap-2">

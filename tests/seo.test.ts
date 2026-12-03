@@ -4,18 +4,23 @@ import { renderMarkdown } from "../src/lib/markdown";
 import {
   authorLd,
   authorMetaDescription,
+  collectionLd,
   hasPublicAuthorProfile,
   isoDuration,
   markdownWordCount,
   metaDescription,
+  NOT_FOUND_METADATA,
   organizationLd,
+  pagedDescription,
   pagedTitle,
+  pageMeta,
+  PUBLISHER_LOGO,
   sectionMetaDescription,
   webPageLd,
 } from "../src/lib/seo";
 import { topicIndex } from "../src/lib/topic-index";
 import { TAG_INDEX_MIN, tagName } from "../src/lib/tags";
-import { orderSections } from "../src/lib/site";
+import { FOOTER_LINKS, INFO_PAGES, orderSections } from "../src/lib/site";
 
 test("metadata preserves abbreviations and does not invent sentence endings", () => {
   const samples = [
@@ -68,6 +73,12 @@ test("section pagination redirects without affecting latest or newsroom access",
   const pageOne = await middleware(new NextRequest("https://reportfocusnews.com/zimbabwe?page=1"));
   assert.equal(pageOne.status, 308);
   assert.equal(pageOne.headers.get("location"), "https://reportfocusnews.com/zimbabwe");
+  const pageZero = await middleware(new NextRequest("https://reportfocusnews.com/zimbabwe?page=0"));
+  assert.equal(pageZero.status, 308);
+  assert.equal(pageZero.headers.get("location"), "https://reportfocusnews.com/zimbabwe");
+  const pageBad = await middleware(new NextRequest("https://reportfocusnews.com/zimbabwe?page=abc"));
+  assert.equal(pageBad.status, 308);
+  assert.equal(pageBad.headers.get("location"), "https://reportfocusnews.com/zimbabwe");
   const latest = await middleware(new NextRequest("https://reportfocusnews.com/latest?page=2"));
   assert.equal(latest.headers.get("location"), null);
   const newsroom = await middleware(new NextRequest("https://reportfocusnews.com/newsroom"));
@@ -79,6 +90,10 @@ test("training opt-outs leave search bots under the public allow rule", async ()
   const { default: robots } = await import("../src/app/robots");
   const rules = robots().rules;
   assert.ok(Array.isArray(rules));
+  const disallowAll = Array.isArray(rules[0].disallow) ? rules[0].disallow : [];
+  assert.ok(!disallowAll.includes("/login"), "allow crawling /login so noindex is seen");
+  assert.ok(!disallowAll.includes("/search"), "allow crawling /search so noindex is seen");
+  assert.ok(disallowAll.includes("/search?"), "block search query crawl traps");
   assert.deepEqual(rules[1].disallow, "/");
   assert.ok(Array.isArray(rules[1].userAgent) && rules[1].userAgent.includes("GPTBot"));
   assert.ok(!JSON.stringify(rules[1]).includes("OAI-SearchBot"));
@@ -157,4 +172,50 @@ test("sections follow regional editorial order and tag acronyms preserve casing"
   assert.equal(tagName("zanu-pf"), "ZANU-PF");
   assert.equal(tagName("saps"), "SAPS");
   assert.equal(tagName("cyril ramaphosa"), "Cyril Ramaphosa");
+});
+
+test("noindex pages never emit conflicting canonical links and 404 avoids duplicate robots", () => {
+  const hidden = pageMeta({ title: "Demo", path: "/elections/south-africa-2026", noindex: true });
+  assert.equal(hidden.alternates?.canonical, undefined);
+  assert.deepEqual(hidden.robots, { index: false, follow: true });
+
+  const indexed = pageMeta({ title: "Elections", path: "/elections/south-africa-2026" });
+  assert.equal(indexed.alternates?.canonical, "/elections/south-africa-2026");
+
+  assert.equal(NOT_FOUND_METADATA.robots, "");
+});
+
+test("JSON-LD graphs resolve @id entities, meet logo dimensions, and carry E-E-A-T policies", () => {
+  assert.ok(PUBLISHER_LOGO.width >= 112 && PUBLISHER_LOGO.height >= 112);
+
+  const org = organizationLd();
+  assert.ok(org.ownershipFundingInfo);
+  assert.ok(org.verificationFactCheckingPolicy);
+
+  const about = webPageLd({ type: "AboutPage", name: "About us", url: "https://reportfocusnews.com/about", description: "About." });
+  const aboutTypes = about["@graph"].map((n) => n["@type"]);
+  assert.ok(aboutTypes.includes("WebSite"));
+  assert.ok(aboutTypes.includes("NewsMediaOrganization"));
+
+  const col = collectionLd({ name: "Zimbabwe News", url: "https://reportfocusnews.com/zimbabwe", stories: [] });
+  const colTypes = col["@graph"].map((n) => n["@type"]);
+  assert.ok(colTypes.includes("WebSite"));
+  assert.ok(colTypes.includes("NewsMediaOrganization"));
+});
+
+test("markdown downgrades H1 to H2, paged descriptions differ, footer omits /login, and info pages have full descriptions", () => {
+  const html = renderMarkdown("# Subhead inside body\n\nParagraph text.");
+  assert.doesNotMatch(html, /<h1>/);
+  assert.match(html, /<h2>Subhead inside body<\/h2>/);
+
+  const base = "Independent reporting and analysis on Zimbabwe.";
+  assert.equal(pagedDescription(base, 1), base);
+  assert.match(pagedDescription(base, 2), /^Page 2 — /);
+
+  assert.ok(!FOOTER_LINKS.help.some((l) => l.href === "/login"));
+
+  for (const [slug, page] of Object.entries(INFO_PAGES)) {
+    if (page.noindex) continue;
+    assert.ok(page.description.length >= 90, `${slug} description too short (${page.description.length})`);
+  }
 });

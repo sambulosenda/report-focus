@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { StoryCard } from "@/lib/queries";
 import { renderMarkdown } from "@/lib/markdown";
+import { hasPublicAuthorProfile } from "@/lib/seo";
 import { formatDate } from "@/lib/utils";
 import { videoEmbedUrl } from "@/lib/video";
 import { SectionTitle, StoryImage, VideoCard, storyHref } from "./Story";
@@ -16,6 +17,7 @@ type Video = {
   heroImage: string | null;
   publishedAt: Date | null;
   categoryName?: string | null;
+  author?: { name: string; slug: string };
 };
 
 /** The watch page: dark player band with Up next, then more videos. */
@@ -39,6 +41,19 @@ export function VideoWatch({ video, upNext, more, moreTitle = "More videos", hea
               <Heading className="font-headline text-2xl font-semibold leading-[1.15] text-white md:text-[32px]">{video.title}</Heading>
               {video.summary && <p className="max-w-[720px] text-base leading-[1.55] text-on-teal">{video.summary}</p>}
               <p className="text-[13px] text-on-teal-muted">
+                {video.author && (
+                  <>
+                    By{" "}
+                    {hasPublicAuthorProfile(video.author) ? (
+                      <Link href={`/author/${video.author.slug}`} className="font-bold text-on-teal hover:underline">
+                        {video.author.name}
+                      </Link>
+                    ) : (
+                      <span className="font-bold text-on-teal">{video.author.name}</span>
+                    )}
+                    {" · "}
+                  </>
+                )}
                 <time dateTime={video.publishedAt?.toISOString()}>{formatDate(video.publishedAt)}</time>
               </p>
             </div>

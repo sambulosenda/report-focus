@@ -17,7 +17,6 @@ import {
   breadcrumbLd,
   hasPublicAuthorProfile,
   isDeskByline,
-  isWireByline,
   ldJson,
   NOT_FOUND_METADATA,
   pageMeta,
@@ -40,9 +39,10 @@ export async function liveMetadata(slug: string, { showAll = false }: { showAll?
     title,
     absoluteTitle: title.length + ` | ${SITE_NAME}`.length > 65,
     description: storyDescription(article.summary, article.body),
-    path: `/live/${article.slug}`,
-    noindex: showAll || isWireByline(author.name),
-    // Keep Google News focused on the canonical article URL while web search indexes the live timeline.
+    path: showAll ? `/live/${article.slug}/all` : `/live/${article.slug}`,
+    // The story's canonical URL (/{section}/{slug}) carries the indexed LiveBlogPosting record and appears in both sitemaps.
+    // Keeping the companion timeline views noindex avoids duplicate indexing and schema cannibalization.
+    noindex: true,
     noNewsIndex: true,
     image: article.heroImage ? { url: article.heroImage, alt: article.heroAlt } : null,
     openGraph: {
@@ -131,9 +131,13 @@ export async function LiveUpdates({ slug, showAll }: { slug: string; showAll: bo
         {article.summary && <p className="mt-3.5 text-lg leading-normal text-ink-2">{article.summary}</p>}
         <p className="mt-3 text-sm text-muted">
           Reporting by{" "}
-          <Link href={`/author/${author.slug}`} className="font-bold text-ink hover:underline">
-            {author.name}
-          </Link>
+          {hasPublicAuthorProfile(author) ? (
+            <Link href={`/author/${author.slug}`} className="font-bold text-ink hover:underline">
+              {author.name}
+            </Link>
+          ) : (
+            <span className="font-bold text-ink">{author.name}</span>
+          )}
           {" · "}
           <Link href={storyUrl} className="font-bold text-ink hover:underline">
             Read the full story
@@ -147,11 +151,13 @@ export async function LiveUpdates({ slug, showAll }: { slug: string; showAll: bo
 
       <div className="mt-8 flex flex-col gap-12 lg:flex-row lg:items-start">
         <section id="updates" aria-label="Updates" className="min-w-0 max-w-[760px] scroll-mt-4 lg:flex-[999_1_560px]">
-          {article.body.trim() && (
+          {article.body.trim() ? (
             <div className="border-t-2 border-ink pb-2 pt-3.5">
               <h2 className="mb-2.5 text-xs font-extrabold uppercase tracking-[0.1em] text-brand">What we know</h2>
               <div className="live-summary text-base leading-[1.55] [&_li+li]:mt-1.5 [&_p+p]:mt-2 [&_ul]:list-disc [&_ul]:pl-[18px]" dangerouslySetInnerHTML={{ __html: renderMarkdown(whatWeKnow(article.body)) }} />
             </div>
+          ) : (
+            <h2 className="sr-only">Live updates</h2>
           )}
           <div className="mt-5">
             <LiveRefresh articleId={article.id} latestId={latestId} />

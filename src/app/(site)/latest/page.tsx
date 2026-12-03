@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { RiverStory } from "@/components/Story";
 import { LoadMore } from "@/components/StoryGrid";
 import { latestStories } from "@/lib/queries";
-import { collectionLd, ldJson, NOT_FOUND_METADATA, pagedPath, pagedTitle, pageMeta } from "@/lib/seo";
-import { LATEST_DESCRIPTION } from "@/lib/site";
+import { collectionLd, ldJson, NOT_FOUND_METADATA, pagedDescription, pagedPath, pagedTitle, pageMeta } from "@/lib/seo";
+import { LATEST_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { formatDate, formatTime, pageParam, siteUrl } from "@/lib/utils";
 
 const PER_PAGE = 25;
@@ -16,22 +17,26 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   }
   return pageMeta({
     title: pagedTitle("Latest News", page),
-    description: LATEST_DESCRIPTION,
+    description: pagedDescription(LATEST_DESCRIPTION, page),
     path: pagedPath("/latest", page),
     noNewsIndex: true,
   });
 }
 
 export default async function LatestPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
-  const page = pageParam((await searchParams).page);
+  const rawPage = (await searchParams).page;
+  if (rawPage === "1") permanentRedirect("/latest");
+  const page = pageParam(rawPage);
   const stories = await latestStories(PER_PAGE + 1, (page - 1) * PER_PAGE);
   const shown = stories.slice(0, PER_PAGE);
   if (page > 1 && shown.length === 0) notFound();
 
+  const heading = pagedTitle("Latest news", page);
+  const description = pagedDescription(LATEST_DESCRIPTION, page);
   const ld = collectionLd({
     name: pagedTitle("Latest News", page),
     url: siteUrl(pagedPath("/latest", page)),
-    description: LATEST_DESCRIPTION,
+    description,
     stories: shown,
   });
 
@@ -45,8 +50,9 @@ export default async function LatestPage({ searchParams }: { searchParams: Promi
   return (
     <div className="mx-auto max-w-[880px] px-4 pb-16 pt-6 md:px-6 md:pt-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: heading }]} className="mb-3" />
       <h1 className="flex items-center gap-3 border-b-[3px] border-ink pb-[18px] text-[32px] font-extrabold leading-none tracking-[-0.02em] md:text-[44px]">
-        <span aria-hidden className="live-dot h-3 w-3 rounded-full bg-brand" /> Latest news
+        <span aria-hidden className="live-dot h-3 w-3 rounded-full bg-brand" /> {heading}
       </h1>
       {[...groups].map(([day, list]) => (
         <section key={day} className="mt-8" aria-label={day}>

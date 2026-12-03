@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { NewsletterCard } from "@/components/NewsletterForm";
 import { WhatsAppJoin } from "@/components/WhatsAppJoin";
 import { STANDING_LISTS, sectionDescription } from "@/lib/newsletters";
 import { navCategories } from "@/lib/queries";
-import { ldJson, pageMeta, webPageLd } from "@/lib/seo";
+import { ldJson, NOT_FOUND_METADATA, pageMeta, webPageLd } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { emailIsLive } from "@/lib/email";
 import { siteUrl } from "@/lib/utils";
 
 const DESCRIPTION = `Sign up for The Morning Focus, breaking-news alerts and section newsletters from ${SITE_NAME}.`;
 
-export const metadata: Metadata = pageMeta({
-  title: "Newsletters",
-  description: DESCRIPTION,
-  path: "/newsletters",
-  noNewsIndex: true,
-});
+export async function generateMetadata(): Promise<Metadata> {
+  if (!emailIsLive()) return NOT_FOUND_METADATA;
+  return pageMeta({
+    title: "Newsletters",
+    description: DESCRIPTION,
+    path: "/newsletters",
+    noNewsIndex: true,
+  });
+}
 
 export default async function NewslettersPage() {
   if (!emailIsLive()) notFound();
@@ -25,6 +29,7 @@ export default async function NewslettersPage() {
   return (
     <div className="mx-auto max-w-[1080px] px-4 pb-16 pt-8 md:px-6 md:pt-12">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
+      <Breadcrumbs items={[{ label: SITE_NAME, href: "/" }, { label: "Newsletters" }]} className="mb-3" />
       <h1 className="headline border-b-[3px] border-ink pb-[18px] text-[32px] leading-[1.1] md:text-[44px]">Newsletters</h1>
       <p className="mt-4 max-w-[640px] text-[17px] leading-normal text-ink-2">
         Our journalism in your inbox. You can unsubscribe from any email with one tap.
