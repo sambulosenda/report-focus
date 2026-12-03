@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { donateUrl } from "@/lib/ads";
 import { emailIsLive } from "@/lib/email";
-import { navCategories } from "@/lib/queries";
-import { FOOTER_LINKS, SOCIAL, helpLinks } from "@/lib/site";
+import { allCategories } from "@/lib/queries";
+import { FOOTER_LINKS, orderSections, SOCIAL, helpLinks } from "@/lib/site";
 import { whatsappChannelUrl } from "@/lib/whatsapp";
 import { Logo } from "./Logo";
 import { SOCIAL_ICONS } from "./icons";
@@ -32,7 +32,7 @@ function LinkColumn({ title, links }: { title: string; links: { label: string; h
 /** The one footer used on every reader page. */
 export async function Footer() {
   // Kept working during a database outage, since the footer also frames error and 404 pages.
-  const cats = await navCategories().catch(() => []);
+  const cats = orderSections(await allCategories().catch(() => []));
   // Two columns, filled top to bottom.
   const half = Math.ceil(cats.length / 2);
   const ordered = cats.slice(0, half).flatMap((c, i) => [c, cats[half + i]]).filter(Boolean);

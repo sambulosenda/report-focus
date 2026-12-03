@@ -208,7 +208,7 @@ export async function breakingStory() {
   return rows[0] ?? null;
 }
 
-/** Most-viewed stories of the past week. When a quiet week (or an archive import) leaves too few, the list is topped up with the newest stories. */
+/** Most-viewed stories of the past week, topped up with most-viewed archive stories before falling back to newest. */
 export async function mostRead(limit = 6, categoryId?: number) {
   const since = Math.floor((Date.now() - 7 * 864e5) / 1000);
   const inCategory = categoryId ? eq(articles.categoryId, categoryId) : undefined;
@@ -217,11 +217,18 @@ export async function mostRead(limit = 6, categoryId?: number) {
     .orderBy(desc(articles.views), desc(articles.id))
     .limit(limit);
   if (week.length >= limit) return week;
+  const picked = [...week];
+  const popularArchive = await storyQuery()
+    .where(and(isLive(), inCategory, sql`${articles.views} > 0`, picked.length ? notInArray(articles.id, picked.map((s) => s.id)) : undefined))
+    .orderBy(desc(articles.views), ...newestFirst)
+    .limit(limit - picked.length);
+  picked.push(...popularArchive);
+  if (picked.length >= limit) return picked;
   const recent = await storyQuery()
-    .where(and(isLive(), inCategory, week.length ? notInArray(articles.id, week.map((s) => s.id)) : undefined))
+    .where(and(isLive(), inCategory, picked.length ? notInArray(articles.id, picked.map((s) => s.id)) : undefined))
     .orderBy(...newestFirst)
-    .limit(limit - week.length);
-  return [...week, ...recent];
+    .limit(limit - picked.length);
+  return [...picked, ...recent];
 }
 
 export async function storiesInCategory(categoryId: number, limit = 12, offset = 0) {

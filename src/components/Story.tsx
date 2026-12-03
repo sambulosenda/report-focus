@@ -3,6 +3,7 @@ import Link from "next/link";
 import { KIND_LABEL } from "@/db/schema";
 import type { StoryCard } from "@/lib/queries";
 import { canOptimize } from "@/lib/images";
+import { cleanLead } from "@/lib/seo";
 import { cn, timeAgo } from "@/lib/utils";
 import { PlayIcon } from "./icons";
 
@@ -201,13 +202,14 @@ export function RiverStory({
   imageFirst?: boolean;
   headingAs?: "h2" | "h3" | "span";
 }) {
+  const summary = story.summary ? cleanLead(story.summary) : "";
   return (
     <Link href={storyHref(story)} className="story-link group flex items-start gap-4 py-[18px] md:gap-5">
       {time && <span className="hidden w-[92px] flex-none pt-1 text-[13px] font-bold text-muted tabular md:block">{time}</span>}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <Kicker story={story} />
         <Heading className="story-title headline text-lg leading-[1.25] md:text-[22px] md:leading-[1.22]">{title ?? story.title}</Heading>
-        {story.summary && <span className="hidden text-[15px] leading-normal text-ink-2 sm:block">{story.summary}</span>}
+        {summary && <span className="hidden line-clamp-2 text-[15px] leading-normal text-ink-2 sm:block">{summary}</span>}
         {(meta || time) && <span className="text-[13px] text-muted">{meta ?? <span className="md:hidden">{time}</span>}</span>}
       </div>
       {story.heroImage && (

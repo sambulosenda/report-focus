@@ -12,8 +12,8 @@ export function SiteNav({ items }: { items: { label: string; href: string }[] })
   const underline = "after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-brand";
 
   return (
-    <nav aria-label="Sections" className="border-t border-[#f0f1f3] md:border-line">
-      <ul className="no-scrollbar mx-auto flex max-w-[1280px] gap-5 overflow-x-auto px-4 md:flex-wrap md:justify-center md:gap-x-6 md:gap-y-0.5 md:overflow-visible md:px-6 md:py-1">
+    <nav aria-label="Sections" className="relative border-t border-[#f0f1f3] md:border-line">
+      <ul className="no-scrollbar mx-auto flex max-w-[1280px] gap-5 overflow-x-auto px-4 pr-10 md:flex-wrap md:justify-center md:gap-x-6 md:gap-y-0.5 md:overflow-visible md:px-6 md:py-1">
         {items.map((item) => (
           <li key={item.href}>
             <Link href={item.href} aria-current={isActive(item.href) ? "page" : undefined} className={cn(link, "text-ink", isActive(item.href) && underline)}>
@@ -22,6 +22,7 @@ export function SiteNav({ items }: { items: { label: string; href: string }[] })
           </li>
         ))}
       </ul>
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-white to-transparent md:hidden" />
     </nav>
   );
 }

@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { currentLiveStory, allCategories, storiesOfKind } from "@/lib/queries";
+import { orderSections } from "@/lib/site";
 import { whatsappChannelUrl } from "@/lib/whatsapp";
 import { emailIsLive } from "@/lib/email";
 import { formatLongDate } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { MobileMenu } from "./MobileMenu";
 import { SiteNav } from "./SiteNav";
-import { SearchIcon } from "./icons";
+import { SearchIcon, WhatsAppIcon } from "./icons";
 import { storyHref } from "./Story";
 
 export async function Header() {
@@ -18,11 +19,8 @@ export async function Header() {
     // If the lookup fails, keep the link rather than hide it until the next rebuild.
     storiesOfKind(["video"], 1).catch(() => null),
   ]);
-  const order = ["zimbabwe", "south-africa", "africa", "world", "politics", "crime", "business", "us", "technology", "health", "climate", "sports", "entertainment"];
-  const sections = order.flatMap((slug) => {
-    const cat = cats.find((c) => c.slug === slug);
-    return cat ? [{ label: cat.name, href: `/${cat.slug}` }] : [];
-  });
+  const channelUrl = whatsappChannelUrl();
+  const sections = orderSections(cats).map((cat) => ({ label: cat.name, href: `/${cat.slug}` }));
   const core = sections.filter((s) => ["/zimbabwe", "/south-africa", "/africa"].includes(s.href));
   const nav = [...core, { label: "SA Elections", href: "/elections/south-africa-2026" },
     ...(live ? [{ label: "Live", href: "/live" }] : []),
@@ -33,7 +31,7 @@ export async function Header() {
     <header className="border-b border-line bg-white">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-1.5 md:h-auto md:flex-wrap md:gap-x-5 md:gap-y-2 md:px-6 md:pb-2 md:pt-3">
         <div className="md:flex-[1_1_180px]">
-          <MobileMenu sections={nav} live={live ? { title: live.title, href: storyHref(live) } : null} channelUrl={whatsappChannelUrl()} newsletters={emailIsLive()} />
+          <MobileMenu sections={nav} live={live ? { title: live.title, href: storyHref(live) } : null} channelUrl={channelUrl} newsletters={emailIsLive()} />
           <div className="hidden text-[13px] leading-snug text-muted md:block">
             <p className="font-bold text-ink">{formatLongDate(new Date())}</p>
           </div>
@@ -46,12 +44,17 @@ export async function Header() {
           <Link href="/search" aria-label="Search" className="inline-flex h-11 w-11 items-center justify-center text-ink hover:text-teal">
             <SearchIcon />
           </Link>
-          <Link
-            href="/login"
-            className="hidden h-11 items-center bg-teal px-[18px] text-sm font-bold text-white hover:bg-teal-hover md:inline-flex"
-          >
-            Sign in
-          </Link>
+          {channelUrl && (
+            <a
+              href={channelUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden h-10 items-center gap-1.5 bg-teal px-4 text-sm font-bold text-white hover:bg-teal-hover hover:no-underline md:inline-flex"
+            >
+              <WhatsAppIcon size={15} />
+              WhatsApp
+            </a>
+          )}
         </div>
       </div>
       <SiteNav items={nav} />
