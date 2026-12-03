@@ -4,20 +4,27 @@ import { NewsletterCard } from "@/components/NewsletterForm";
 import { WhatsAppJoin } from "@/components/WhatsAppJoin";
 import { STANDING_LISTS, sectionDescription } from "@/lib/newsletters";
 import { navCategories } from "@/lib/queries";
+import { ldJson, pageMeta, webPageLd } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { emailIsLive } from "@/lib/email";
+import { siteUrl } from "@/lib/utils";
 
-export const metadata: Metadata = {
+const DESCRIPTION = `Sign up for The Morning Focus, breaking-news alerts and section newsletters from ${SITE_NAME}.`;
+
+export const metadata: Metadata = pageMeta({
   title: "Newsletters",
-  description: `Sign up for The Morning Focus, breaking-news alerts and section newsletters from ${SITE_NAME}.`,
-  alternates: { canonical: "/newsletters" },
-};
+  description: DESCRIPTION,
+  path: "/newsletters",
+  noNewsIndex: true,
+});
 
 export default async function NewslettersPage() {
   if (!emailIsLive()) notFound();
   const cats = await navCategories();
+  const ld = webPageLd({ name: "Newsletters", url: siteUrl("/newsletters"), description: DESCRIPTION });
   return (
     <div className="mx-auto max-w-[1080px] px-4 pb-16 pt-8 md:px-6 md:pt-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="headline border-b-[3px] border-ink pb-[18px] text-[32px] leading-[1.1] md:text-[44px]">Newsletters</h1>
       <p className="mt-4 max-w-[640px] text-[17px] leading-normal text-ink-2">
         Our journalism in your inbox. You can unsubscribe from any email with one tap.

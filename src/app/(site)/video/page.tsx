@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import { VideoWatch } from "@/components/VideoWatch";
 import { storiesOfKind } from "@/lib/queries";
-import { pageMeta } from "@/lib/seo";
+import { collectionLd, ldJson, pageMeta } from "@/lib/seo";
 import { db } from "@/db";
 import { articles } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { siteUrl } from "@/lib/utils";
+
+const DESCRIPTION = "Watch the latest video reporting from Report Focus News on Zimbabwe, South Africa and Africa.";
 
 export async function generateMetadata(): Promise<Metadata> {
   // An empty video page is thin content, so it stays out of search results until there is a video.
   const hasVideo = (await storiesOfKind(["video"], 1)).length > 0;
-  return pageMeta({ title: "Video", description: "Watch the latest video from Report Focus News.", path: "/video", noindex: !hasVideo });
+  return pageMeta({ title: "Video", description: DESCRIPTION, path: "/video", noindex: !hasVideo, noNewsIndex: true });
 }
 
 /** Video hub: the newest video in the player, then the rest. */
@@ -25,8 +28,10 @@ export default async function VideoHub() {
     );
   }
   const full = await db.select({ videoUrl: articles.videoUrl }).from(articles).where(eq(articles.id, first.id)).get();
+  const ld = collectionLd({ name: "Video", url: siteUrl("/video"), description: DESCRIPTION, stories: videos });
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="sr-only">Video</h1>
       <VideoWatch
         headingLevel="h2"

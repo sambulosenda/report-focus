@@ -17,7 +17,7 @@ const esc = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&g
 export async function GET() {
   const since = new Date(Date.now() - 2 * 864e5);
   const stories = await db
-    .select({ title: articles.title, slug: articles.slug, section: categories.slug, heroImage: articles.heroImage, tags: articles.tags, publishedAt: articles.publishedAt, author: users.name })
+    .select({ title: articles.title, slug: articles.slug, section: categories.slug, heroImage: articles.heroImage, publishedAt: articles.publishedAt, author: users.name })
     .from(articles)
     .leftJoin(categories, eq(categories.id, articles.categoryId))
     .innerJoin(users, eq(users.id, articles.authorId))
@@ -29,13 +29,7 @@ export async function GET() {
     // Agency stories are noindex (see isWireByline), so Google News doesn't get them either.
     .filter((s) => !isWireByline(s.author))
     .map((s) => {
-      // Strip the "sample" placeholder and any CMS internal flags (e.g. "Featured", "Breaking")
-      // that should never appear in a public sitemap.
-      const CMS_FLAGS = new Set(["sample", "featured", "breaking", "top story", "top-story", "wire"]);
-      const keywords = s.tags.split(",").map((t) => t.trim()).filter((t) => t && !CMS_FLAGS.has(t.toLowerCase()));
-      return `<url><loc>${esc(siteUrl(`/${s.section ?? "news"}/${s.slug}`))}</loc><news:news><news:publication><news:name>${esc(SITE_NAME)}</news:name><news:language>en</news:language></news:publication><news:publication_date>${s.publishedAt?.toISOString()}</news:publication_date><news:title>${esc(s.title)}</news:title>${
-        keywords.length ? `<news:keywords>${esc(keywords.join(", "))}</news:keywords>` : ""
-      }</news:news>${s.heroImage ? `<image:image><image:loc>${esc(absoluteUrl(s.heroImage))}</image:loc></image:image>` : ""}</url>`;
+      return `<url><loc>${esc(siteUrl(`/${s.section ?? "news"}/${s.slug}`))}</loc><news:news><news:publication><news:name>${esc(SITE_NAME)}</news:name><news:language>en</news:language></news:publication><news:publication_date>${s.publishedAt?.toISOString()}</news:publication_date><news:title>${esc(s.title)}</news:title></news:news>${s.heroImage ? `<image:image><image:loc>${esc(absoluteUrl(s.heroImage))}</image:loc></image:image>` : ""}</url>`;
     })
     .join("");
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${urls}</urlset>`;

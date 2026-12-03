@@ -1,25 +1,39 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { RiverStory } from "@/components/Story";
 import { LoadMore } from "@/components/StoryGrid";
 import { latestStories } from "@/lib/queries";
-import { pagedPath, pageMeta } from "@/lib/seo";
+import { collectionLd, ldJson, NOT_FOUND_METADATA, pagedPath, pagedTitle, pageMeta } from "@/lib/seo";
 import { LATEST_DESCRIPTION } from "@/lib/site";
-import { formatDate, formatTime, pageParam } from "@/lib/utils";
+import { formatDate, formatTime, pageParam, siteUrl } from "@/lib/utils";
+
+const PER_PAGE = 25;
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<{ page?: string }> }): Promise<Metadata> {
+  const page = pageParam((await searchParams).page);
+  if (page > 1 && (await latestStories(1, (page - 1) * PER_PAGE)).length === 0) {
+    return NOT_FOUND_METADATA;
+  }
   return pageMeta({
-    title: "Latest News",
+    title: pagedTitle("Latest News", page),
     description: LATEST_DESCRIPTION,
-    path: pagedPath("/latest", pageParam((await searchParams).page)),
+    path: pagedPath("/latest", page),
     noNewsIndex: true,
   });
 }
-const PER_PAGE = 25;
 
 export default async function LatestPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const page = pageParam((await searchParams).page);
   const stories = await latestStories(PER_PAGE + 1, (page - 1) * PER_PAGE);
   const shown = stories.slice(0, PER_PAGE);
+  if (page > 1 && shown.length === 0) notFound();
+
+  const ld = collectionLd({
+    name: pagedTitle("Latest News", page),
+    url: siteUrl(pagedPath("/latest", page)),
+    description: LATEST_DESCRIPTION,
+    stories: shown,
+  });
 
   // Group by day, newest first.
   const groups = new Map<string, typeof shown>();
@@ -30,6 +44,7 @@ export default async function LatestPage({ searchParams }: { searchParams: Promi
 
   return (
     <div className="mx-auto max-w-[880px] px-4 pb-16 pt-6 md:px-6 md:pt-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="flex items-center gap-3 border-b-[3px] border-ink pb-[18px] text-[32px] font-extrabold leading-none tracking-[-0.02em] md:text-[44px]">
         <span aria-hidden className="live-dot h-3 w-3 rounded-full bg-brand" /> Latest news
       </h1>

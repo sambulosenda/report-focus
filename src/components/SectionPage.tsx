@@ -9,9 +9,9 @@ import { LoadMore } from "@/components/StoryGrid";
 import { TipForm } from "@/components/TipForm";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdown } from "@/lib/markdown";
-import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pageMeta, sectionMetaDescription } from "@/lib/seo";
+import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
 import { tagHref } from "@/lib/tags";
-import { categoryBySlug, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
+import { categoryBySlug, countInCategory, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
 import { INFO_PAGES } from "@/lib/site";
 import { dayOffset, formatDate, formatTime, siteUrl, timeAgo } from "@/lib/utils";
 
@@ -24,8 +24,11 @@ export async function generateMetadata({ params, pageNumber = 1 }: Props): Promi
   const slug = (await params).section;
   const cat = await categoryBySlug(slug);
   if (cat) {
+    if (pageNumber > 1 && 3 + (pageNumber - 1) * RIVER >= await countInCategory(cat.id)) {
+      return NOT_FOUND_METADATA;
+    }
     const path = sectionPath(cat.slug, pageNumber);
-    const title = pageNumber > 1 ? `${cat.name} News, Page ${pageNumber}` : `${cat.name} News`;
+    const title = pagedTitle(`${cat.name} News`, pageNumber);
     return pageMeta({ title, description: sectionMetaDescription(cat), path, noNewsIndex: true });
   }
   const info = INFO_PAGES[slug];
@@ -47,7 +50,15 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
   if (!cat) {
     const info = INFO_PAGES[slug];
     if (!info) return redirectLegacyOrNotFound(`/${slug}`);
-    return <InfoPage title={info.title} body={info.body} form={slug === "tips" ? <TipForm /> : undefined} />;
+    return (
+      <InfoPage
+        slug={slug}
+        title={info.title}
+        description={metaDescription(info.description)}
+        body={info.body}
+        form={slug === "tips" ? <TipForm /> : undefined}
+      />
+    );
   }
 
   const page = pageNumber;
@@ -105,7 +116,7 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
           <Link href={storyHref(lead)} className="story-link group flex min-w-0 flex-col gap-3 lg:flex-[2_1_560px]">
             <StoryImage story={lead} priority sizes="(min-width: 1280px) 820px, (min-width: 1024px) 64vw, 100vw" />
             <Kicker story={lead} />
-            <span className="story-title headline text-[26px] leading-[1.12] tracking-[-0.01em] md:text-[32px] md:leading-[1.1]">{lead.title}</span>
+            <h2 className="story-title headline text-[26px] leading-[1.12] tracking-[-0.01em] md:text-[32px] md:leading-[1.1]">{lead.title}</h2>
             {lead.summary && <span className="text-base leading-normal text-ink-2 md:text-lg">{lead.summary}</span>}
             <span className="text-[13px] text-muted">
               By {lead.author.name} · {timeAgo(lead.publishedAt)}
@@ -117,7 +128,7 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
                 <Link key={s.id} href={storyHref(s)} className="story-link group flex flex-col gap-2">
                   <StoryImage story={s} sizes="(min-width: 1280px) 400px, (min-width: 1024px) 32vw, 100vw" />
                   <Kicker story={s} />
-                  <span className="story-title headline text-[22px] leading-[1.2]">{s.title}</span>
+                  <h2 className="story-title headline text-[22px] leading-[1.2]">{s.title}</h2>
                   <span className="text-[13px] text-muted">{timeAgo(s.publishedAt)}</span>
                 </Link>
               ))}
@@ -163,9 +174,12 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
   );
 }
 
-function InfoPage({ title, body, form }: { title: string; body: string; form?: React.ReactNode }) {
+function InfoPage({ slug, title, description, body, form }: { slug: string; title: string; description: string; body: string; form?: React.ReactNode }) {
+  const type = slug === "about" ? "AboutPage" : slug === "contact" ? "ContactPage" : "WebPage";
+  const ld = webPageLd({ type, name: title, url: siteUrl(`/${slug}`), description });
   return (
     <div className="mx-auto max-w-[780px] px-4 pb-16 pt-8 md:px-6 md:pt-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="headline border-b-[3px] border-ink pb-[18px] text-[32px] leading-[1.1] md:text-[44px]">{title}</h1>
       <div className="article-body mt-8" dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }} />
       {form}

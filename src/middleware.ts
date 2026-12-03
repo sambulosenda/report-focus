@@ -7,9 +7,9 @@ const sections = new Set(["zimbabwe", "south-africa", "africa", "world", "politi
 export function middleware(req: NextRequest) {
   if (!req.nextUrl.pathname.startsWith("/newsroom")) {
     const page = req.nextUrl.searchParams.get("page");
-    if (sections.has(req.nextUrl.pathname.slice(1)) && page && /^\d+$/.test(page) && Number(page) > 1 && Number.isSafeInteger(Number(page))) {
+    if (sections.has(req.nextUrl.pathname.slice(1)) && page && /^\d+$/.test(page) && Number(page) >= 1 && Number.isSafeInteger(Number(page))) {
       const url = req.nextUrl.clone();
-      url.pathname += `/page/${Number(page)}`;
+      if (Number(page) > 1) url.pathname += `/page/${Number(page)}`;
       url.searchParams.delete("page");
       return NextResponse.redirect(url, 308);
     }

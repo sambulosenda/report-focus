@@ -100,7 +100,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <ol>
             {rows.map((s) => (
               <li key={s.id} className="border-b border-line">
-                <RiverStory story={s} title={highlight(s.title, q)} meta={`${s.author.name} · ${timeAgo(s.publishedAt)}`} imageWidth="md:w-[160px]" />
+                <RiverStory story={s} title={highlight(s.title, q)} meta={`${s.author.name} · ${timeAgo(s.publishedAt)}`} imageWidth="md:w-[160px]" headingAs="h2" />
               </li>
             ))}
           </ol>
