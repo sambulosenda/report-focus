@@ -200,6 +200,7 @@ a.story-title:hover {
 }
 .article-body figure img {
   width: 100%;
+  height: auto;
 }
 .article-body figcaption {
   font-family: var(--font-sans);

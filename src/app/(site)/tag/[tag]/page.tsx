@@ -65,15 +65,15 @@ export default async function TagPage({ params }: Props) {
       <div className="max-w-[820px]"><FollowCard list={topicFollowList(slug)} title={`Follow ${name}`} /></div>
       {first && (
         <div className="mt-7 grid gap-8 md:grid-cols-2">
-          <CardStory story={first} ratio="16/9" showKicker />
-          {second && <CardStory story={second} ratio="16/9" showKicker />}
+          <CardStory story={first} ratio="16/9" showKicker headingAs="h2" />
+          {second && <CardStory story={second} ratio="16/9" showKicker headingAs="h2" />}
         </div>
       )}
       {rest.length > 0 && (
         <ol className="mt-8 max-w-[880px]">
           {rest.map((s) => (
             <li key={s.id} className="border-b border-line">
-              <RiverStory story={s} meta={timeAgo(s.publishedAt)} />
+              <RiverStory story={s} meta={timeAgo(s.publishedAt)} headingAs="h2" />
             </li>
           ))}
         </ol>

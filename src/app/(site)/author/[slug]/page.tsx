@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
@@ -9,25 +10,41 @@ import { MailIcon } from "@/components/icons";
 import { RiverStory, SectionTitle } from "@/components/Story";
 import { LoadMore } from "@/components/StoryGrid";
 import { storiesByAuthor } from "@/lib/queries";
-import { absoluteUrl, authorLd, authorMetaDescription, isDeskByline, isUnconfirmedAuthor, ldJson, NOT_FOUND_METADATA, orgId, pagedPath, pageMeta } from "@/lib/seo";
+import {
+  absoluteUrl,
+  authorLd,
+  authorMetaDescription,
+  hasPublicAuthorProfile,
+  ldJson,
+  NOT_FOUND_METADATA,
+  orgId,
+  pagedPath,
+  pagedTitle,
+  pageMeta,
+} from "@/lib/seo";
+import { SITE_NAME } from "@/lib/site";
 import { formatDate, pageParam, siteUrl } from "@/lib/utils";
 
 const PER_PAGE = 12;
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ page?: string }> };
 
-const getAuthor = async (slug: string) =>
-  db.select({ id: users.id, name: users.name, slug: users.slug, title: users.title, bio: users.bio, avatarUrl: users.avatarUrl }).from(users).where(eq(users.slug, slug)).get();
+const getAuthor = cache(async (slug: string) =>
+  db.select({ id: users.id, name: users.name, slug: users.slug, title: users.title, bio: users.bio, avatarUrl: users.avatarUrl }).from(users).where(eq(users.slug, slug)).get(),
+);
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const a = await getAuthor((await params).slug);
   if (!a) return NOT_FOUND_METADATA;
+  const page = pageParam((await searchParams).page);
+  const hasStories = (await storiesByAuthor(a.id, 1, (page - 1) * PER_PAGE)).length > 0;
+  if (page > 1 && !hasStories) return NOT_FOUND_METADATA;
   return pageMeta({
-    title: a.name,
+    title: pagedTitle(a.name, page),
     description: authorMetaDescription(a.name, a.bio),
-    path: pagedPath(`/author/${a.slug}`, pageParam((await searchParams).page)),
-    // A desk byline is not a person. Username sign-ups stay out of search until the owner confirms them.
-    noindex: isDeskByline(a.name) || isUnconfirmedAuthor(a.slug),
+    path: pagedPath(`/author/${a.slug}`, page),
+    // A desk byline, unconfirmed username, or author with no published stories stays out of search.
+    noindex: !hasPublicAuthorProfile(a) || !hasStories,
     noNewsIndex: true,
     openGraph: { type: "profile" },
   });
@@ -38,22 +55,40 @@ export default async function AuthorPage({ params, searchParams }: Props) {
   if (!author) notFound();
   const page = pageParam((await searchParams).page);
   const stories = await storiesByAuthor(author.id, PER_PAGE + 1, (page - 1) * PER_PAGE);
+  if (page > 1 && stories.length === 0) notFound();
   const first = author.name.split(" ")[0];
   const person = authorLd(author);
+  const pageUrl = siteUrl(pagedPath(`/author/${author.slug}`, page));
+  const description = authorMetaDescription(author.name, author.bio);
   // A profile page for each named writer, so search engines can tie their stories to them.
   const ld =
-    person["@type"] === "Person" && !isUnconfirmedAuthor(author.slug)
+    person["@type"] === "Person"
       ? {
           "@context": "https://schema.org",
-          "@type": "ProfilePage",
-          url: siteUrl(`/author/${author.slug}`),
-          mainEntity: {
-            ...person,
-            jobTitle: author.title ?? undefined,
-            description: author.bio ?? undefined,
-            image: author.avatarUrl ? absoluteUrl(author.avatarUrl) : undefined,
-            worksFor: { "@id": orgId() },
-          },
+          "@graph": [
+            {
+              "@type": "ProfilePage",
+              "@id": pageUrl,
+              name: pagedTitle(author.name, page),
+              url: pageUrl,
+              description,
+              inLanguage: "en",
+              isPartOf: { "@id": siteUrl("/#website") },
+              mainEntity: {
+                ...person,
+                description: author.bio ?? undefined,
+                image: author.avatarUrl ? absoluteUrl(author.avatarUrl) : undefined,
+                worksFor: { "@id": orgId() },
+              },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: SITE_NAME, item: siteUrl("/") },
+                { "@type": "ListItem", position: 2, name: author.name, item: siteUrl(`/author/${author.slug}`) },
+              ],
+            },
+          ],
         }
       : null;
 

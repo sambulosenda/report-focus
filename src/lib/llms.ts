@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { articles, categories, users } from "@/db/schema";
 import { allCategories, isLive } from "@/lib/queries";
+import { cleanLead, isWireByline } from "@/lib/seo";
 import { CONTACT, INFO_PAGES, SITE_NAME } from "@/lib/site";
 import { excerpt, siteUrl } from "@/lib/utils";
 
@@ -14,14 +15,16 @@ import { excerpt, siteUrl } from "@/lib/utils";
 const day = (d: Date | null) => d?.toISOString().slice(0, 10) ?? "";
 
 async function newest(limit: number) {
-  return db
+  const rows = await db
     .select({ title: articles.title, slug: articles.slug, summary: articles.summary, body: articles.body, publishedAt: articles.publishedAt, section: categories.slug, sectionName: categories.name, author: users.name })
     .from(articles)
     .leftJoin(categories, eq(categories.id, articles.categoryId))
     .innerJoin(users, eq(users.id, articles.authorId))
     .where(isLive())
     .orderBy(desc(articles.publishedAt))
-    .limit(limit);
+    .limit(limit * 2);
+  // Agency copy is noindex across the site, so keep it out of AI assistant feeds too.
+  return rows.filter((s) => !isWireByline(s.author)).slice(0, limit);
 }
 
 const storyUrl = (s: { section: string | null; slug: string }) => siteUrl(`/${s.section ?? "news"}/${s.slug}`);
@@ -47,6 +50,7 @@ export async function llmsTxt() {
     "",
     "## Sections",
     ...sectionsForLlms(cats).map((c) => `- [${c.name}](${siteUrl(`/${c.slug}`)})`),
+    `- [South Africa local election results 2026](${siteUrl("/elections/south-africa-2026")})`,
     `- [Latest news](${siteUrl("/latest")})`,
     "",
     "## About and standards",
@@ -58,10 +62,11 @@ export async function llmsTxt() {
     "## Feeds",
     `- [RSS](${siteUrl("/feed.xml")})`,
     `- [Sitemap](${siteUrl("/sitemap.xml")})`,
+    `- [News sitemap](${siteUrl("/news-sitemap.xml")})`,
     `- [Full text for AI assistants](${siteUrl("/llms-full.txt")})`,
     "",
     "## Recent stories",
-    ...stories.map((s) => `- [${s.title}](${storyUrl(s)}): ${excerpt(s.summary || s.body, 200)} (${day(s.publishedAt)})`),
+    ...stories.map((s) => `- [${s.title}](${storyUrl(s)}): ${excerpt(cleanLead(s.summary || s.body), 200)} (${day(s.publishedAt)})`),
     "",
   ].join("\n");
 }

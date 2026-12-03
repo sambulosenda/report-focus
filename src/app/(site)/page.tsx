@@ -44,13 +44,23 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Tells Google and AI answer engines the site's name, who publishes it and the newsroom's policies. */
-const siteLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    { "@type": "WebSite", "@id": siteUrl("/#website"), name: SITE_NAME, url: siteUrl("/"), inLanguage: "en", publisher: { "@id": orgId() } },
-    organizationLd(),
-  ],
-};
+function siteLd() {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": siteUrl("/#website"),
+        name: SITE_NAME,
+        alternateName: "Report Focus",
+        url: siteUrl("/"),
+        inLanguage: "en",
+        publisher: { "@id": orgId() },
+      },
+      organizationLd(),
+    ],
+  };
+}
 
 export default async function HomePage() {
   const [front, popular, cats, videos, opinion, live, chips] = await Promise.all([
@@ -89,7 +99,7 @@ export default async function HomePage() {
     <>
       <link rel="canonical" href={siteUrl("/")} />
       <meta property="og:url" content={siteUrl("/")} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(siteLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(siteLd()) }} />
 
       {chips.length > 0 && (
         <div className="border-b border-line">
@@ -109,7 +119,7 @@ export default async function HomePage() {
       )}
 
       <div className="mx-auto max-w-[1280px] px-4 pb-0 pt-4 md:px-6 md:pb-[52px] md:pt-[26px]">
-        <h1 className="sr-only">Report Focus News: top stories</h1>
+        <h1 className="sr-only">Report Focus News — Zimbabwe, South Africa and Africa News</h1>
         <section className="grid gap-y-5 md:grid-cols-2 md:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(0,1.1fr)]">
           {/* Lead story */}
           <article className="flex min-w-0 flex-col gap-2.5 md:col-span-2 md:gap-3 lg:order-2 lg:col-span-1">

@@ -46,7 +46,7 @@ const marked: Marked = new Marked({
     },
     image({ href, title, text }: Tokens.Image) {
       const caption = title || "";
-      return `<figure><img ${imageSrc(safeUrl(href))} alt="${escapeHtml(text)}" loading="lazy" decoding="async" />${
+      return `<figure><img ${imageSrc(safeUrl(href))} alt="${escapeHtml(text)}" width="1080" height="720" loading="lazy" decoding="async" />${
         caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""
       }</figure>`;
     },

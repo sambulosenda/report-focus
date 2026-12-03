@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { donateProvider, donateUrl } from "@/lib/ads";
+import { ldJson, pageMeta, webPageLd } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
+import { siteUrl } from "@/lib/utils";
 
-export const metadata: Metadata = {
+const DESCRIPTION = `Help keep ${SITE_NAME} independent and free to read.`;
+
+export const metadata: Metadata = pageMeta({
   title: "Support our journalism",
-  description: `Help keep ${SITE_NAME} independent and free to read.`,
-};
+  description: DESCRIPTION,
+  path: "/support",
+  noNewsIndex: true,
+});
 
 /** Reader donations. The payment itself happens on the provider's page set in DONATE_URL. */
 export default function SupportPage() {
   const url = donateUrl();
   if (!url) notFound();
   const provider = donateProvider(url);
+  const ld = webPageLd({ name: "Support our journalism", url: siteUrl("/support"), description: DESCRIPTION });
 
   return (
     <div className="mx-auto max-w-[780px] px-4 pb-16 pt-8 md:px-6 md:pt-12">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(ld) }} />
       <h1 className="headline border-b-[3px] border-ink pb-[18px] text-[32px] leading-[1.1] md:text-[44px]">Support our journalism</h1>
       <div className="article-body mt-8">
         <p>

@@ -11,22 +11,46 @@ import { CopyLinkButton } from "@/components/ShareButtons";
 import { SaveArticleButton } from "@/components/SavedArticles";
 import { Duration, SectionTitle, StoryImage, storyHref } from "@/components/Story";
 import { renderMarkdown } from "@/lib/markdown";
-import { NOT_FOUND_METADATA, pageMeta, storyDescription } from "@/lib/seo";
+import {
+  absoluteUrl,
+  authorLd,
+  breadcrumbLd,
+  hasPublicAuthorProfile,
+  isDeskByline,
+  isWireByline,
+  ldJson,
+  NOT_FOUND_METADATA,
+  pageMeta,
+  publisherLd,
+  SHARE_IMAGE,
+  storyDescription,
+} from "@/lib/seo";
+import { SITE_NAME } from "@/lib/site";
 import { liveUpdatesFor, liveUpdateStats, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
-import { formatTime, siteUrl, timeAgo } from "@/lib/utils";
+import { excerpt, formatTime, siteUrl, timeAgo } from "@/lib/utils";
 
 const FIRST_PAGE = 20;
 
-export async function liveMetadata(slug: string): Promise<Metadata> {
+export async function liveMetadata(slug: string, { showAll = false }: { showAll?: boolean } = {}): Promise<Metadata> {
   const row = await publicArticle(slug);
   if (!row || row.article.kind !== "live") return NOT_FOUND_METADATA;
-  const { article } = row;
+  const { article, author } = row;
+  const title = `Live updates: ${article.title}`;
   return pageMeta({
-    title: `Live updates: ${article.title}`,
+    title,
+    absoluteTitle: title.length + ` | ${SITE_NAME}`.length > 65,
     description: storyDescription(article.summary, article.body),
     path: `/live/${article.slug}`,
+    noindex: showAll || isWireByline(author.name),
+    // Keep Google News focused on the canonical article URL while web search indexes the live timeline.
+    noNewsIndex: true,
     image: article.heroImage ? { url: article.heroImage, alt: article.heroAlt } : null,
-    openGraph: { type: "article", publishedTime: article.publishedAt?.toISOString(), modifiedTime: article.updatedAt.toISOString() },
+    openGraph: {
+      type: "article",
+      publishedTime: article.publishedAt?.toISOString(),
+      modifiedTime: article.updatedAt.toISOString(),
+      ...(hasPublicAuthorProfile(author) ? { authors: [siteUrl(`/author/${author.slug}`)] } : {}),
+    },
   });
 }
 
@@ -49,9 +73,48 @@ export async function LiveUpdates({ slug, showAll }: { slug: string; showAll: bo
   const storyUrl = `/${category?.slug ?? "news"}/${article.slug}`;
   const pageUrl = siteUrl(`/live/${article.slug}`);
   const video = videos[0];
+  const liveEnded = Date.now() - lastAt.getTime() > 3 * 864e5;
+  const liveLd = {
+    "@context": "https://schema.org",
+    "@type": "LiveBlogPosting",
+    headline: `Live updates: ${article.title}`,
+    description: storyDescription(article.summary, article.body, false),
+    image: article.heroImage
+      ? [{ "@type": "ImageObject", url: absoluteUrl(article.heroImage), caption: article.heroCaption || undefined, creditText: article.heroCredit || undefined }]
+      : [absoluteUrl(SHARE_IMAGE.url)],
+    datePublished: article.publishedAt?.toISOString(),
+    dateModified: lastAt.toISOString(),
+    coverageStartTime: article.publishedAt?.toISOString(),
+    ...(liveEnded && { coverageEndTime: lastAt.toISOString() }),
+    author: [authorLd(author)],
+    publisher: publisherLd(),
+    mainEntityOfPage: { "@type": "WebPage", "@id": pageUrl },
+    url: pageUrl,
+    articleSection: category?.name,
+    inLanguage: "en",
+    isAccessibleForFree: true,
+    ...(shown.length > 0 && {
+      liveBlogUpdate: shown.map((u) => ({
+        "@type": "BlogPosting",
+        headline: u.title || excerpt(u.body, 110),
+        articleBody: excerpt(u.body, 500),
+        datePublished: u.createdAt.toISOString(),
+        url: `${pageUrl}#update-${u.id}`,
+        ...(u.author && !isDeskByline(u.author) ? { author: { "@type": "Person", name: u.author } } : {}),
+      })),
+    }),
+  };
+  const crumbsLd = breadcrumbLd([
+    { name: SITE_NAME, url: siteUrl("/") },
+    ...(category ? [{ name: category.name, url: siteUrl(`/${category.slug}`) }] : []),
+    { name: article.title, url: siteUrl(storyUrl) },
+    { name: "Live updates" },
+  ]);
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-6 md:px-6 md:pt-8">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(liveLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
       <header className="max-w-[820px]">
         <div className="flex flex-wrap items-center gap-2.5 text-[13px] font-bold">
           <LiveBadge size="md" />

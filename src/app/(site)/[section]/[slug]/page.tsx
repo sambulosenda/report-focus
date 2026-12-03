@@ -19,11 +19,26 @@ import { VideoWatch } from "@/components/VideoWatch";
 import { ViewBeacon } from "@/components/ViewBeacon";
 import { KIND_LABEL } from "@/db/schema";
 import { inlineAdHtml } from "@/lib/ads";
+import { correctionsFor } from "@/lib/corrections";
 import { canOptimize } from "@/lib/images";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdownWithBreaks } from "@/lib/markdown";
 import { liveUpdatesFor, mostRead, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
-import { absoluteUrl, authorLd, isWireByline, ldJson, NOT_FOUND_METADATA, pageMeta, publisherLd, SHARE_IMAGE, storyDescription } from "@/lib/seo";
+import {
+  absoluteUrl,
+  authorLd,
+  breadcrumbLd,
+  hasPublicAuthorProfile,
+  isoDuration,
+  isWireByline,
+  ldJson,
+  markdownWordCount,
+  NOT_FOUND_METADATA,
+  pageMeta,
+  publisherLd,
+  SHARE_IMAGE,
+  storyDescription,
+} from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { tagHref } from "@/lib/tags";
 import { excerpt, formatDateTime, formatTime, readingTime, siteUrl, timeAgo } from "@/lib/utils";
@@ -58,7 +73,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
             type: "article",
             publishedTime: article.publishedAt?.toISOString(),
             modifiedTime: article.updatedAt.toISOString(),
-            authors: [siteUrl(`/author/${author.slug}`)],
+            ...(hasPublicAuthorProfile(author) ? { authors: [siteUrl(`/author/${author.slug}`)] } : {}),
             section: category?.name,
             tags: storyTags(article.tags),
           },
@@ -74,6 +89,12 @@ export default async function ArticlePage({ params }: Props) {
   if (section !== canonicalSection) permanentRedirect(`/${canonicalSection}/${article.slug}`);
 
   const url = siteUrl(`/${canonicalSection}/${article.slug}`);
+  // Lets Google show "Report Focus News › Zimbabwe" above the story in results.
+  const crumbsLd = breadcrumbLd([
+    { name: SITE_NAME, url: siteUrl("/") },
+    ...(category ? [{ name: category.name, url: siteUrl(`/${category.slug}`) }] : []),
+    { name: article.title },
+  ]);
 
   if (article.kind === "video") {
     const videos = (await storiesOfKind(["video"], 10)).filter((v) => v.id !== article.id);
@@ -83,17 +104,20 @@ export default async function ArticlePage({ params }: Props) {
       "@context": "https://schema.org",
       "@type": "VideoObject",
       name: article.title,
-      description: article.summary || article.title,
+      description: storyDescription(article.summary, article.body, false) || article.title,
       thumbnailUrl: [absoluteUrl(article.heroImage ?? SHARE_IMAGE.url)],
       uploadDate: article.publishedAt?.toISOString(),
       duration: isoDuration(article.videoDuration),
       embedUrl: embed ?? undefined,
       contentUrl: article.videoUrl && !embed ? absoluteUrl(article.videoUrl) : undefined,
+      author: [authorLd(author)],
       publisher: publisherLd(),
+      inLanguage: "en",
     };
     return (
       <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(videoLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
       <ViewBeacon articleId={article.id} />
       <div className="mx-auto max-w-[1280px] px-4"><SaveArticleButton id={article.id} title={article.title} href={`/${canonicalSection}/${article.slug}`} /></div>
       <VideoWatch
@@ -108,16 +132,19 @@ export default async function ArticlePage({ params }: Props) {
     );
   }
 
-  const [related, popular, updates] = await Promise.all([
+  const [related, popular, updates, corrections] = await Promise.all([
     relatedStories(article.id, article.categoryId, article.tags),
     mostRead(5),
     article.kind === "live" ? liveUpdatesFor(article.id) : Promise.resolve([]),
+    correctionsFor(article.id),
   ]);
   const lastUpdate = updates.reduce<Date | null>((d, u) => (!d || u.createdAt > d ? u.createdAt : d), null);
   const updatedAt = lastUpdate && lastUpdate > article.updatedAt ? lastUpdate : article.updatedAt;
   const updated = article.publishedAt && updatedAt.getTime() - article.publishedAt.getTime() > 10 * 60e3;
   const tags = storyTags(article.tags);
   const latestUpdates = [...updates].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 3);
+  const words = markdownWordCount(article.body);
+  const liveEnded = article.kind === "live" && Date.now() - updatedAt.getTime() > 3 * 864e5;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -135,29 +162,38 @@ export default async function ArticlePage({ params }: Props) {
     url,
     articleSection: category?.name,
     keywords: tags.length ? tags.join(", ") : undefined,
+    wordCount: words || undefined,
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: article.summary ? ["#story h1", "#story .story-standfirst"] : ["#story h1"],
+    },
+    ...(corrections.length > 0 && {
+      correction: corrections.map((c) => ({
+        "@type": "CorrectionComment",
+        text: c.body,
+        datePublished: c.createdAt.toISOString(),
+      })),
+    }),
     inLanguage: "en",
     isAccessibleForFree: true,
     ...(article.kind === "live" && {
       coverageStartTime: article.publishedAt?.toISOString(),
+      ...(liveEnded && { coverageEndTime: updatedAt.toISOString() }),
       // Only the updates printed on this page. The rest live on the timeline.
       ...(latestUpdates.length > 0 && {
         liveBlogUpdate: latestUpdates.flatMap((u) =>
           u.createdAt
-            ? [{ "@type": "BlogPosting", headline: u.title || excerpt(u.body, 110), datePublished: u.createdAt.toISOString(), url: siteUrl(`/live/${article.slug}#update-${u.id}`) }]
+            ? [{
+                "@type": "BlogPosting",
+                headline: u.title || excerpt(u.body, 110),
+                articleBody: excerpt(u.body, 500),
+                datePublished: u.createdAt.toISOString(),
+                url: siteUrl(`/live/${article.slug}#update-${u.id}`),
+              }]
             : [],
         ),
       }),
     }),
-  };
-  // Lets Google show "Report Focus News › Zimbabwe" above the story in results.
-  const breadcrumbLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: SITE_NAME, item: siteUrl("/") },
-      ...(category ? [{ "@type": "ListItem", position: 2, name: category.name, item: siteUrl(`/${category.slug}`) }] : []),
-      { "@type": "ListItem", position: category ? 3 : 2, name: article.title },
-    ],
   };
 
   return (
@@ -166,7 +202,7 @@ export default async function ArticlePage({ params }: Props) {
       <ViewBeacon articleId={article.id} />
       <article id="story" className="mx-auto max-w-[1280px] px-4 pb-16 pt-[18px] md:px-6 md:pb-[72px] md:pt-9">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(breadcrumbLd) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
         <header className="mx-auto max-w-[780px]">
           <nav aria-label="Breadcrumb" className="mb-2.5 flex flex-wrap items-center gap-2 text-xs font-bold md:mb-3.5 md:gap-2.5 md:text-[13px]">
             {article.kind === "live" && <LiveBadge />}
@@ -186,7 +222,7 @@ export default async function ArticlePage({ params }: Props) {
             )}
           </nav>
           <h1 className="headline text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[48px] md:leading-[1.07] md:tracking-[-0.015em]">{article.title}</h1>
-          {article.summary && <p className="mt-3 text-lg leading-normal text-ink-2 md:mt-[18px] md:text-xl">{article.summary}</p>}
+          {article.summary && <p className="story-standfirst mt-3 text-lg leading-normal text-ink-2 md:mt-[18px] md:text-xl">{article.summary}</p>}
 
           <div className="mt-4 md:mt-6 md:flex md:flex-wrap md:items-center md:gap-x-5 md:gap-y-3.5 md:border-y md:border-line md:py-4">
             <div className="flex items-center gap-2.5 md:flex-[1_1_260px] md:gap-3">
@@ -229,7 +265,7 @@ export default async function ArticlePage({ params }: Props) {
             <span className="relative block aspect-video w-full bg-mist">
               <Image
                 src={article.heroImage}
-                alt={article.heroAlt ?? ""}
+                alt={article.heroAlt || article.heroCaption || article.title}
                 fill
                 priority
                 fetchPriority="high"
@@ -336,12 +372,4 @@ export default async function ArticlePage({ params }: Props) {
       </article>
     </>
   );
-}
-
-/** "4:12" or "1:02:30" as an ISO 8601 duration for search engines. */
-function isoDuration(d: string | null) {
-  const parts = d?.split(":").map(Number);
-  if (!parts || parts.some(Number.isNaN)) return undefined;
-  const [h, m, sec] = parts.length === 3 ? parts : [0, ...parts];
-  return `PT${h ? `${h}H` : ""}${m}M${sec}S`;
 }

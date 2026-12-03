@@ -37,7 +37,7 @@ export function organizationLd() {
   return {
     ...publisherLd(),
     alternateName: "Report Focus",
-    description: `Founded in the United Kingdom in ${CONTACT.founded} to cover Zimbabwe news.`,
+    description: `Independent newsroom founded in ${CONTACT.city} in ${CONTACT.founded}, covering Zimbabwe, South Africa and the rest of Africa.`,
     foundingDate: CONTACT.founded,
     foundingLocation: { "@type": "Country", name: "United Kingdom" },
     address: { "@type": "PostalAddress", addressCountry: CONTACT.countryCode },
@@ -99,17 +99,25 @@ export function isUnconfirmedAuthor(slug: string) {
   return UNCONFIRMED_AUTHORS.has(slug);
 }
 
+/** True when an author has a public, indexable journalist profile page. */
+export function hasPublicAuthorProfile(author: { name: string; slug: string }) {
+  return !isDeskByline(author.name) && !isUnconfirmedAuthor(author.slug);
+}
+
 /**
  * A story's author for structured data. A person stays a Person; a desk byline such as "Staff Reporter"
- * becomes the newsroom, and a wire byline the agency, so search engines don't take them for real people.
+ * or an unconfirmed username account becomes the newsroom, and a wire byline the agency, so search engines
+ * don't take them for verified individual reporters.
  */
-export function authorLd(author: { name: string; slug: string }) {
+export function authorLd(author: { name: string; slug: string; title?: string | null }) {
   const key = author.name.trim().toLowerCase();
-  if (DESK_BYLINES.has(key)) return { "@type": "Organization", "@id": orgId(), name: SITE_NAME, url: siteUrl("/") };
+  if (DESK_BYLINES.has(key) || isUnconfirmedAuthor(author.slug)) {
+    return { "@type": "Organization", "@id": orgId(), name: SITE_NAME, url: siteUrl("/") };
+  }
   const wire = WIRES[key];
   if (wire) return { "@type": "Organization", name: wire.name, url: wire.url };
   const url = siteUrl(`/author/${author.slug}`);
-  return { "@type": "Person", "@id": `${url}#person`, name: author.name, url };
+  return { "@type": "Person", "@id": `${url}#person`, name: author.name, url, ...(author.title ? { jobTitle: author.title } : {}) };
 }
 
 /** A wire dateline at the start of a story, such as "KIGALI, Rwanda – " or "HARARE- ". */
@@ -287,7 +295,86 @@ export function pageMeta({ title, absoluteTitle, description, path, image, noind
   };
 }
 
+/** Plain-text word count of a Markdown story body, for Article structured data. */
+export function markdownWordCount(body: string) {
+  const plain = body
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_`~|]+/g, " ")
+    .trim();
+  return plain ? plain.split(/\s+/).length : 0;
+}
+
+/** "45", "4:12", or "1:02:30" as an ISO 8601 duration for VideoObject structured data. */
+export function isoDuration(d: string | null | undefined) {
+  if (!d) return undefined;
+  const trimmed = d.trim();
+  if (!/^\d+(?::\d{1,2}){0,2}$/.test(trimmed)) return undefined;
+  const parts = trimmed.split(":").map(Number);
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return undefined;
+  const [h, m, sec] = parts.length === 3 ? parts : parts.length === 2 ? [0, parts[0], parts[1]] : [0, 0, parts[0]];
+  if (h === 0 && m === 0 && sec === 0) return undefined;
+  return `PT${h ? `${h}H` : ""}${m ? `${m}M` : ""}${sec || (!h && !m) ? `${sec}S` : ""}`;
+}
+
+/** BreadcrumbList structured data from ordered trail items. */
+export function breadcrumbLd(items: { name: string; url?: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      name: item.name,
+      ...(item.url ? { item: item.url } : {}),
+    })),
+  };
+}
+
+/** Standing or utility WebPage (AboutPage, ContactPage, WebPage) with its breadcrumb. */
+export function webPageLd({
+  type = "WebPage",
+  name,
+  url,
+  description,
+  breadcrumbName,
+}: {
+  type?: "WebPage" | "AboutPage" | "ContactPage";
+  name: string;
+  url: string;
+  description?: string;
+  breadcrumbName?: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": type,
+        "@id": url,
+        name,
+        url,
+        description,
+        inLanguage: "en",
+        isPartOf: { "@id": siteUrl("/#website") },
+        ...(type === "AboutPage" || type === "ContactPage" ? { mainEntity: { "@id": orgId() } } : { publisher: { "@id": orgId() } }),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: siteUrl("/") },
+          { "@type": "ListItem", position: 2, name: breadcrumbName ?? name, item: url },
+        ],
+      },
+    ],
+  };
+}
+
 /** Path with ?page=N added after the first page, so each page of a list is its own canonical address. */
 export function pagedPath(path: string, page: number) {
   return page > 1 ? `${path}?page=${page}` : path;
+}
+
+/** Adds ", Page N" after page 1 so paginated listings never share duplicate title tags. */
+export function pagedTitle(title: string, page: number) {
+  return page > 1 ? `${title}, Page ${page}` : title;
 }

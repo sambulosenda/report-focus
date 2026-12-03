@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { authorMetaDescription, metaDescription, sectionMetaDescription } from "../src/lib/seo";
+import { renderMarkdown } from "../src/lib/markdown";
+import {
+  authorLd,
+  authorMetaDescription,
+  hasPublicAuthorProfile,
+  isoDuration,
+  markdownWordCount,
+  metaDescription,
+  organizationLd,
+  pagedTitle,
+  sectionMetaDescription,
+  webPageLd,
+} from "../src/lib/seo";
 import { topicIndex } from "../src/lib/topic-index";
 import { TAG_INDEX_MIN } from "../src/lib/tags";
 
@@ -52,6 +64,9 @@ test("section pagination redirects without affecting latest or newsroom access",
   const section = await middleware(new NextRequest("https://reportfocusnews.com/zimbabwe?page=2"));
   assert.equal(section.status, 308);
   assert.equal(section.headers.get("location"), "https://reportfocusnews.com/zimbabwe/page/2");
+  const pageOne = await middleware(new NextRequest("https://reportfocusnews.com/zimbabwe?page=1"));
+  assert.equal(pageOne.status, 308);
+  assert.equal(pageOne.headers.get("location"), "https://reportfocusnews.com/zimbabwe");
   const latest = await middleware(new NextRequest("https://reportfocusnews.com/latest?page=2"));
   assert.equal(latest.headers.get("location"), null);
   const newsroom = await middleware(new NextRequest("https://reportfocusnews.com/newsroom"));
@@ -76,4 +91,51 @@ test("Google News exclusions use a separate meta tag and leave articles eligible
   const article = pageMeta({ title: "A story", path: "/us/a-story" });
   assert.equal(article.other, undefined);
   assert.equal((article.robots as { index: boolean }).index, true);
+});
+
+test("unconfirmed authors and desk bylines do not emit Person structured data", () => {
+  const unconfirmed = authorLd({ name: "samvanatta799", slug: "samvanatta799" });
+  assert.equal(unconfirmed["@type"], "Organization");
+  assert.equal(hasPublicAuthorProfile({ name: "samvanatta799", slug: "samvanatta799" }), false);
+
+  const desk = authorLd({ name: "Staff Reporter", slug: "staff-reporter" });
+  assert.equal(desk["@type"], "Organization");
+  assert.equal(hasPublicAuthorProfile({ name: "Staff Reporter", slug: "staff-reporter" }), false);
+
+  const wire = authorLd({ name: "Reuters", slug: "reuters" });
+  assert.equal(wire["@type"], "Organization");
+  assert.equal(wire.name, "Reuters");
+
+  const reporter = authorLd({ name: "Mickal Dube", slug: "mickal-dube", title: "Senior Reporter" });
+  assert.equal(reporter["@type"], "Person");
+  assert.equal((reporter as { jobTitle?: string }).jobTitle, "Senior Reporter");
+  assert.equal(hasPublicAuthorProfile({ name: "Mickal Dube", slug: "mickal-dube" }), true);
+});
+
+test("video duration, word count, paged titles, trust-page schema and org description are valid", () => {
+  assert.equal(isoDuration("45"), "PT45S");
+  assert.equal(isoDuration("4:12"), "PT4M12S");
+  assert.equal(isoDuration("1:02:30"), "PT1H2M30S");
+  assert.equal(isoDuration("0:00"), undefined);
+  assert.equal(isoDuration("invalid"), undefined);
+
+  assert.equal(markdownWordCount("![alt](https://example.com/a.jpg)\n\nHello **world** from [Harare](https://example.com)."), 4);
+  assert.equal(pagedTitle("Latest News", 1), "Latest News");
+  assert.equal(pagedTitle("Latest News", 3), "Latest News, Page 3");
+
+  const org = organizationLd();
+  assert.match(org.description, /Zimbabwe/);
+  assert.match(org.description, /South Africa/);
+  assert.match(org.description, /Africa/);
+
+  const about = webPageLd({ type: "AboutPage", name: "About us", url: "https://reportfocusnews.com/about", description: "About Report Focus News." });
+  assert.equal(about["@graph"][0]["@type"], "AboutPage");
+  assert.equal(about["@graph"][1]["@type"], "BreadcrumbList");
+});
+
+test("inline markdown images include dimensions to prevent layout shift", () => {
+  const html = renderMarkdown("![Parliament building](/media/photo.jpg)");
+  assert.match(html, /width="1080"/);
+  assert.match(html, /height="720"/);
+  assert.match(html, /loading="lazy"/);
 });

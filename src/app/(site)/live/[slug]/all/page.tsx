@@ -7,7 +7,7 @@ export const revalidate = 15;
 export const generateStaticParams = () => [];
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return liveMetadata((await params).slug);
+  return liveMetadata((await params).slug, { showAll: true });
 }
 
 /** Every update on a live story, for readers who choose "Show earlier updates". */
