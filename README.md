@@ -169,39 +169,61 @@ The app needs a database and somewhere to keep uploaded images.
 - **Images:** set the `S3_*` settings in `.env.example` to store uploads in Cloudflare R2 or S3. Most hosts wipe the server's own disk on each deploy, so `UPLOAD_DIR` is only for local work or a server with a persistent volume. Moving later? Run `npm run uploads:move` once.
 - **Order:** run `npm run db:migrate && npm run build && npm start`. The build reads the database to prepare the homepage, so `DATABASE_URL` must be set at build time too. If the build can't reach the real database, build against an empty one and run `node deploy/drop-prerendered.mjs` afterwards, as the `Dockerfile` does.
 
-### Deploying on Fly.io
+### Deploying on a server
 
-`Dockerfile` and `fly.toml` run the site on [Fly.io](https://fly.io) with the database as a SQLite file on a Fly volume and an R2 bucket for images. One machine runs everything (`deploy/start.sh`):
+`Dockerfile` and `docker-compose.yml` run the site on one Linux server with Docker, with the database as a SQLite file on the server's disk and an R2 bucket for images. One container runs everything (`deploy/start.sh`):
 
-- the website. It stays on all the time, because page caches and the view counter live in its memory. Keep it at one (`fly scale count app=1`): the volume with the database attaches to one machine only.
+- the website. Keep it to one container: page caches and the view counter live in its memory, and the database file is written by that one process.
 - the scheduled jobs in `deploy/cron.sh`. They send the day's newsletters each weekday at `NEWSLETTER_TIME` (default 06:30, in `SITE_TIMEZONE`) and, when `BACKUP_S3_BUCKET` is set, back up the database every night at 02:15.
 
-First deploy:
+Everything on the server lives in `/srv/report-focus`:
 
-1. Put the bucket's public address in both `S3_PUBLIC_URL` lines of `fly.toml`.
-2. Create the app without deploying: `fly launch --no-deploy --copy-config`.
-3. Set the secrets (each one is typed into your terminal, never into a file):
-   `fly secrets set CRON_SECRET=... S3_BUCKET=... S3_ENDPOINT=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... BACKUP_S3_BUCKET=...`
-   Add `RESEND_API_KEY` (and `EMAIL_PROVIDER = "resend"` in `fly.toml`) and `SENTRY_DSN` when you have them.
-4. Create the volume that holds the database and the resized pictures: `fly volumes create image_cache -r lhr -s 3`.
-5. Deploy: `fly deploy --ha=false`. The machine runs the migrations each time it starts.
-6. Check `https://<app>.fly.dev`, then point the domain at it: `fly certs add reportfocusnews.com` and follow what it prints.
+- `docker-compose.yml`: copied there by each deploy. Settings that aren't secret are in this file.
+- `app.env`: the secrets, one `NAME=value` per line, readable by root only. It holds `CRON_SECRET`, `TIPS_ENCRYPTION_KEY`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `BACKUP_S3_BUCKET`. Add `RESEND_API_KEY` (and set `EMAIL_PROVIDER: resend` in `docker-compose.yml`) when email goes live. After changing it, run `docker compose up -d --force-recreate` with `IMAGE` set as below.
+- `.env`: `APP_PORT=3001`, the port the website listens on. Only the server itself can reach it. Leave the file out to use 3000.
+- `data/`: the database (`data/db/report-focus.db`) and the resized pictures (`data/image-cache`). Nothing else on the server needs backing up.
 
-The database is one file, `/data/db/report-focus.db`. To restore a backup:
+A web server on the same machine handles HTTPS and passes requests on to that port. With [Caddy](https://caddyserver.com), behind Cloudflare, add this to `/etc/caddy/Caddyfile` and run `systemctl reload caddy`:
+
+```
+http://reportfocusnews.com, https://reportfocusnews.com {
+	tls {
+		issuer acme
+		issuer internal
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3001 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+```
+
+Caddy asks Let's Encrypt for a certificate and falls back to one it issues itself, so the site answers Cloudflare before the domain points at the server. Cloudflare's SSL mode must be "Full" while the self-issued certificate is in use; "Full (strict)" works once the Let's Encrypt one has arrived.
+
+First set-up:
+
+1. Install Docker and Caddy. Create `/srv/report-focus` with `app.env`, `.env` and `data/db/`.
+2. Moving an existing site: put its database file at `data/db/report-focus.db`. A new site skips this and the first start creates the file.
+3. Add the site to the Caddyfile and reload Caddy.
+4. Run a deploy (below), then point the domain at the server.
+
+Every push to `main` deploys itself. `.github/workflows/deploy.yml` waits for CI to pass on the commit, builds the image and pushes it to the GitHub container registry, then over SSH: pulls the image on the server, checks the settings in a throwaway container (`scripts/check-env.ts`), swaps the container and waits for its health check, and runs `scripts/smoke.sh` inside it. The server is ARM, so the image is built on an ARM runner. The workflow needs four repository secrets:
+
+- `DEPLOY_HOST` and `DEPLOY_USER`: the server's address and the user to sign in as (it must be allowed to run Docker).
+- `DEPLOY_SSH_KEY`: a private key made only for deploys. Its public half goes in that user's `~/.ssh/authorized_keys`.
+- `DEPLOY_KNOWN_HOSTS`: the server's host key, from `ssh-keyscan <host>`.
+
+Run it by hand from the Actions tab (Deploy, then Run workflow). If the deploy or the smoke test fails, the workflow puts back the image and `docker-compose.yml` that were running before, and the run stays red. Tick "rehearse rollback" on a manual run to test this.
+
+To start a particular image by hand on the server: `cd /srv/report-focus && IMAGE=<image> docker compose up -d --wait`. `docker inspect -f '{{.Config.Image}}' report-focus` prints the one running now.
+
+To restore a backup:
 
 1. Build the file on your computer: `sqlite3 restore.db < backups/<file>.sql`.
-2. Upload it next to the live one while the site runs: `fly ssh sftp put restore.db /data/db/restore.db`.
-3. Swap it in and restart, so the server opens the new file: `fly ssh console -C "sh -c 'cd /data/db && rm -f report-focus.db-wal report-focus.db-shm && mv restore.db report-focus.db'"`, then `fly machine restart <machine id>`.
+2. Upload it next to the live one: `scp restore.db <user>@<host>:/srv/report-focus/data/db/restore.db`.
+3. On the server, swap it in with the site stopped: `docker stop report-focus && cd /srv/report-focus/data/db && rm -f report-focus.db-wal report-focus.db-shm && mv restore.db report-focus.db && docker start report-focus`.
 
-Anything written between the upload and the restart is lost. Fly also keeps daily snapshots of the volume for five days.
-
-After that, every push to `main` deploys itself. `.github/workflows/deploy.yml` waits for CI to pass on the commit, runs `fly deploy`, then `scripts/smoke.sh` checks the live site. It needs one repository secret:
-
-- `FLY_API_TOKEN`: `gh secret set FLY_API_TOKEN --body "$(fly tokens create deploy -a <app>)"`
-
-Run it by hand from the Actions tab (Deploy, then Run workflow), and run `scripts/smoke.sh` yourself after a manual `fly deploy`.
-
-If the deploy or the smoke test fails, the workflow redeploys the image that was running before, with the `fly.toml` from that image's commit, and the run stays red. Tick "rehearse rollback" on a manual run to test this.
+Anything written between the backup and the swap is lost.
 
 ### Caching and traffic spikes
 
