@@ -1,7 +1,7 @@
 import { envProblems } from "../src/lib/env-check";
 
-// Fly runs this on a throwaway machine before each deploy (release_command in fly.toml). A failure stops the deploy
-// and the running site keeps serving.
+// The deploy runs this in a throwaway container with the new image and the live settings, before the running site
+// is touched (.github/workflows/deploy.yml). A failure stops the deploy and the site keeps serving.
 const problems = envProblems(process.env);
 if (problems.length) {
   console.error(`Missing or invalid settings:\n- ${problems.join("\n- ")}`);

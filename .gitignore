@@ -45,6 +45,9 @@ next-env.d.ts
 /uploads/
 !.env.example
 
+# Production secrets for docker-compose.yml. They live on the server only.
+app.env
+
 # Database backups (npm run db:backup)
 /backups
 

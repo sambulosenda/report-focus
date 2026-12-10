@@ -1,0 +1,59 @@
+# Runs Report Focus News on one server. Setup steps are in the README under "Deploying on a server".
+#
+#   IMAGE=<image> docker compose up -d --wait
+#
+# Secrets live in app.env next to this file on the server (never in git). ./data holds the database and resized pictures.
+services:
+  app:
+    container_name: report-focus
+    image: ${IMAGE:-report-focus:local}
+    build:
+      context: .
+      # Settings the build bakes into pages. None are secret.
+      args:
+        SITE_URL: https://reportfocusnews.com
+        S3_PUBLIC_URL: https://media.reportfocusnews.com
+        SITE_TIMEZONE: Africa/Harare
+        NEXT_PUBLIC_SITE_TIMEZONE: Africa/Harare
+        # A Sentry DSN is public by design: browsers send errors with it.
+        NEXT_PUBLIC_SENTRY_DSN: https://697f8934083c64a2777c7c32a2327015@o4507288629608448.ingest.de.sentry.io/4512353132478544
+        UMAMI_WEBSITE_ID: 7cb6e107-aea7-414c-8061-39795bbf480c
+        WHATSAPP_CHANNEL_URL: https://whatsapp.com/channel/0029VaAG1nY9WtC0hdfiVb1V
+    restart: unless-stopped
+    # Only this server can reach the app directly. The web server in front of it (HTTPS) passes requests on.
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - ./data:/data
+    env_file: app.env
+    environment:
+      # A SQLite file in ./data. Backed up to BACKUP_S3_BUCKET every night (deploy/cron.sh).
+      DATABASE_URL: file:/data/db/report-focus.db
+      SITE_URL: https://reportfocusnews.com
+      S3_PUBLIC_URL: https://media.reportfocusnews.com
+      S3_REGION: auto
+      SITE_TIMEZONE: Africa/Harare
+      NEXT_PUBLIC_SITE_TIMEZONE: Africa/Harare
+      SENTRY_DSN: https://697f8934083c64a2777c7c32a2327015@o4507288629608448.ingest.de.sentry.io/4512353132478544
+      SENTRY_ENVIRONMENT: production
+      EMAIL_PROVIDER: console
+      # Caps the server's memory so it crashes and Docker restarts it, instead of hanging.
+      # SIGUSR2 writes a heap snapshot to /app for leak hunting. Taking one briefly needs about as much memory again as the heap holds.
+      NODE_OPTIONS: --max-old-space-size=640 --heapsnapshot-signal=SIGUSR2
+      # Umami visitor stats (cloud.umami.is). The ID is public: it is in every page's script tag.
+      UMAMI_WEBSITE_ID: 7cb6e107-aea7-414c-8061-39795bbf480c
+      # Public channel invite. Readers join with one tap.
+      WHATSAPP_CHANNEL_URL: https://whatsapp.com/channel/0029VaAG1nY9WtC0hdfiVb1V
+    # "up --wait" holds a deploy until this passes, and fails it if it never does.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 90s
+    # Keep the log from filling the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

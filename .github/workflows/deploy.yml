@@ -1,6 +1,6 @@
 name: Deploy
 
-# Ships main to Fly only after CI passed on that exact commit.
+# Ships main to the server only after CI passed on that exact commit.
 on:
   workflow_run:
     workflows: [CI]
@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: deploy
@@ -24,50 +25,76 @@ jobs:
   deploy:
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      REPO: ghcr.io/sambulosenda/report-focus
+      IMAGE: ghcr.io/sambulosenda/report-focus:${{ github.event.workflow_run.head_sha || github.sha }}
+      # Where docker-compose.yml, app.env and data/ live on the server.
+      DIR: /srv/report-focus
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      - name: Build and push the image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+          # Compose wants the secrets file to exist. The real one lives on the server.
+          touch app.env
+          docker compose build app
+          docker compose push app
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
       # Remember what is live now, so a failed release can go back to it.
       - name: Record the running release
         id: prev
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          flyctl image show -a report-focus --json > image.json
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          app = [m for m in json.load(open("image.json")) if m["MachineID"]][0]
-          print(f"image={app['Registry']}/{app['Repository']}:{app['Tag']}")
-          print(f"sha={json.loads(app.get('Labels') or '{}').get('GH_SHA', '')}")
-          PY
-          cat "$GITHUB_OUTPUT"
+          image=$(ssh server "docker inspect -f '{{.Config.Image}}' report-focus 2>/dev/null || true")
+          ssh server "cd '$DIR' && if [ -f docker-compose.yml ]; then cp -p docker-compose.yml docker-compose.previous.yml; fi"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "Running now: ${image:-nothing}"
       - name: Deploy
         id: deploy
-        run: flyctl deploy --remote-only --ha=false --build-secret DATABASE_AUTH_TOKEN="$DATABASE_AUTH_TOKEN"
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          DATABASE_AUTH_TOKEN: ${{ secrets.DATABASE_AUTH_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_ACTOR: ${{ github.actor }}
+        run: |
+          scp -q docker-compose.yml "server:$DIR/docker-compose.yml"
+          # The server signs in to the registry only for the pull, with this run's short-lived token.
+          echo "$GH_TOKEN" | ssh server "docker login ghcr.io -u '$GH_ACTOR' --password-stdin"
+          ssh server "docker pull -q '$IMAGE'; status=\$?; docker logout ghcr.io; exit \$status"
+          # Check the settings in a throwaway container with the new image. A failure stops here, before the live site is touched.
+          ssh server "cd '$DIR' && IMAGE='$IMAGE' docker compose run --rm --no-deps -T app npx tsx scripts/check-env.ts"
+          # Swap the container and wait for its health check.
+          ssh server "cd '$DIR' && IMAGE='$IMAGE' docker compose up -d --wait"
+      # Runs inside the container, so it tests this release and not a copy cached by the CDN.
       - name: Smoke test
         id: smoke
         run: |
-          scripts/smoke.sh https://report-focus.fly.dev
+          ssh server "docker exec -i report-focus bash -s http://127.0.0.1:3000" < scripts/smoke.sh
           if [ "${{ inputs.rehearse_rollback }}" = "true" ]; then echo "Rehearsal: failing on purpose."; exit 1; fi
-      # The deploy or smoke test failed after the live machine may have changed: put the previous image back,
-      # with the fly.toml it ran with. The job still fails, so the bad commit stays red.
+      # The deploy or smoke test failed after the live site may have changed: put the previous image back,
+      # with the docker-compose.yml it ran with. The job still fails, so the bad commit stays red.
       - name: Roll back
         if: failure() && steps.prev.outputs.image != ''
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           PREV_IMAGE: ${{ steps.prev.outputs.image }}
-          PREV_SHA: ${{ steps.prev.outputs.sha }}
         run: |
-          config=fly.toml
-          if [ -n "$PREV_SHA" ] && git fetch -q --depth=1 origin "$PREV_SHA"; then
-            git show "$PREV_SHA:fly.toml" > fly.rollback.toml && config=fly.rollback.toml
-          fi
-          echo "Rolling back to $PREV_IMAGE (config from ${PREV_SHA:-this commit})"
-          flyctl deploy --image "$PREV_IMAGE" --config "$config" --ha=false
-          scripts/smoke.sh https://report-focus.fly.dev
+          echo "Rolling back to $PREV_IMAGE"
+          ssh server "cd '$DIR' && if [ -f docker-compose.previous.yml ]; then cp -p docker-compose.previous.yml docker-compose.yml; fi && IMAGE='$PREV_IMAGE' docker compose up -d --wait"
+          ssh server "docker exec -i report-focus bash -s http://127.0.0.1:3000" < scripts/smoke.sh
+      # Each release is a new image. Keep the three newest so the disk doesn't fill up.
+      - name: Remove old images
+        run: ssh server "docker images '$REPO' --format '{{.Repository}}:{{.Tag}}' | tail -n +4 | xargs -r docker rmi" || true
