@@ -1,12 +1,13 @@
 #!/bin/sh
-# Scheduled jobs for the "cron" machine on Fly.io. Times are in SITE_TIMEZONE.
+# Scheduled jobs, started by deploy/start.sh next to the website. Times are in SITE_TIMEZONE.
 #   - The day's newsletters, weekdays at NEWSLETTER_TIME (default 06:30). Each edition goes out at most once a day, so retries are safe.
-#   - A database backup every night at 02:15, only when BACKUP_S3_BUCKET is set (this machine's disk is wiped on restart).
+#   - A database backup every night at 02:15, only when BACKUP_S3_BUCKET is set.
 set -eu
 time="${NEWSLETTER_TIME:-06:30}"
 hour="${time%%:*}"
 minute="${time##*:}"
-app_url="https://${FLY_APP_NAME}.fly.dev"
+# The website runs in this same container.
+app_url="http://127.0.0.1:${PORT:-3000}"
 
 {
   echo "CRON_TZ=${SITE_TIMEZONE:-America/New_York}"

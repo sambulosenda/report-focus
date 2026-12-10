@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Checks a running site answers the way it should. Usage: scripts/smoke.sh [base-url]
 set -uo pipefail
-BASE="${1:-https://report-focus.fly.dev}"
+BASE="${1:-https://reportfocusnews.com}"
 fail=0
 
-# A fresh machine rebuilds pages on first hit, so give the homepage up to two minutes.
+# A fresh server rebuilds pages on first hit, so give the homepage up to two minutes.
 for _ in $(seq 1 12); do
   [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$BASE/")" = 200 ] && break
   sleep 10

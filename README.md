@@ -42,7 +42,7 @@ A fast, modern news site with a built-in newsroom. Readers get an ABC News–sty
 
 - [Next.js 15](https://nextjs.org) (App Router, React Server Components, Server Actions) and TypeScript
 - Tailwind CSS 4
-- [Drizzle ORM](https://orm.drizzle.team) on SQLite / [libSQL](https://turso.tech). Locally it's a file; in production point it at Turso.
+- [Drizzle ORM](https://orm.drizzle.team) on SQLite, through the [libSQL](https://github.com/tursodatabase/libsql) client. The database is one file.
 - Password login with bcrypt and database-backed sessions in an http-only cookie
 
 ## Getting started
@@ -165,37 +165,65 @@ Good to know:
 
 The app needs a database and somewhere to keep uploaded images.
 
-- **Database:** [Turso](https://turso.tech) (`DATABASE_URL` / `DATABASE_AUTH_TOKEN`) is recommended: it keeps automatic backups you can restore to any point in time. A SQLite file on a persistent disk also works on a single server.
+- **Database:** a SQLite file on a persistent disk (`DATABASE_URL=file:/path/to/site.db`), on a single server. Back it up nightly with `npm run db:backup`. A remote libSQL server (`libsql://...` plus `DATABASE_AUTH_TOKEN`) also works.
 - **Images:** set the `S3_*` settings in `.env.example` to store uploads in Cloudflare R2 or S3. Most hosts wipe the server's own disk on each deploy, so `UPLOAD_DIR` is only for local work or a server with a persistent volume. Moving later? Run `npm run uploads:move` once.
-- **Order:** run `npm run db:migrate && npm run build && npm start`. The build reads the database to prepare the homepage, so `DATABASE_URL` must be set at build time too.
+- **Order:** run `npm run db:migrate && npm run build && npm start`. The build reads the database to prepare the homepage, so `DATABASE_URL` must be set at build time too. If the build can't reach the real database, build against an empty one and run `node deploy/drop-prerendered.mjs` afterwards, as the `Dockerfile` does.
 
-### Deploying on Fly.io
+### Deploying on a server
 
-`Dockerfile` and `fly.toml` run the site on [Fly.io](https://fly.io) with Turso as the database and an R2 bucket for images. Fly starts two kinds of machine:
+`Dockerfile` and `docker-compose.yml` run the site on one Linux server with Docker, with the database as a SQLite file on the server's disk and an R2 bucket for images. One container runs everything (`deploy/start.sh`):
 
-- `app`: the website. One machine stays on all the time, because page caches and the view counter live in its memory. Keep it at one (`fly scale count app=1`).
-- `cron`: the scheduled jobs in `deploy/cron.sh`. It sends the day's newsletters each weekday at `NEWSLETTER_TIME` (default 06:30, in `SITE_TIMEZONE`) and, when `BACKUP_S3_BUCKET` is set, backs up the database every night at 02:15.
+- the website. Keep it to one container: page caches and the view counter live in its memory, and the database file is written by that one process.
+- the scheduled jobs in `deploy/cron.sh`. They send the day's newsletters each weekday at `NEWSLETTER_TIME` (default 06:30, in `SITE_TIMEZONE`) and, when `BACKUP_S3_BUCKET` is set, back up the database every night at 02:15.
 
-First deploy:
+Everything on the server lives in `/srv/report-focus`:
 
-1. Put the Turso database address in both `DATABASE_URL` lines of `fly.toml`, and the bucket's public address in both `S3_PUBLIC_URL` lines.
-2. Create the app without deploying: `fly launch --no-deploy --copy-config`.
-3. Set the secrets (each one is typed into your terminal, never into a file):
-   `fly secrets set DATABASE_AUTH_TOKEN=... CRON_SECRET=... S3_BUCKET=... S3_ENDPOINT=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=...`
-   Add `RESEND_API_KEY` (and `EMAIL_PROVIDER = "resend"` in `fly.toml`), `BACKUP_S3_BUCKET` and `SENTRY_DSN` when you have them.
-4. Create the volume that keeps resized pictures across deploys: `fly volumes create image_cache -r lhr -s 1`.
-5. Deploy. The build runs the migrations and reads the database, so it needs the Turso token too:
-   `fly deploy --ha=false --build-secret DATABASE_AUTH_TOKEN="$(turso db tokens create <db name>)"`
-6. Check `https://<app>.fly.dev`, then point the domain at it: `fly certs add reportfocusnews.com` and follow what it prints.
+- `docker-compose.yml`: copied there by each deploy. Settings that aren't secret are in this file.
+- `app.env`: the secrets, one `NAME=value` per line, readable by root only. It holds `CRON_SECRET`, `TIPS_ENCRYPTION_KEY`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` and `BACKUP_S3_BUCKET`. Add `RESEND_API_KEY` (and set `EMAIL_PROVIDER: resend` in `docker-compose.yml`) when email goes live. After changing it, run `docker compose up -d --force-recreate` with `IMAGE` set as below.
+- `.env`: `APP_PORT=3001`, the port the website listens on. Only the server itself can reach it. Leave the file out to use 3000.
+- `data/`: the database (`data/db/report-focus.db`) and the resized pictures (`data/image-cache`). Nothing else on the server needs backing up.
 
-After that, every push to `main` deploys itself. `.github/workflows/deploy.yml` waits for CI to pass on the commit, runs `fly deploy`, then `scripts/smoke.sh` checks the live site. It needs two repository secrets:
+A web server on the same machine handles HTTPS and passes requests on to that port. With [Caddy](https://caddyserver.com), behind Cloudflare, add this to `/etc/caddy/Caddyfile` and run `systemctl reload caddy`:
 
-- `FLY_API_TOKEN`: `gh secret set FLY_API_TOKEN --body "$(fly tokens create deploy -a <app>)"`
-- `DATABASE_AUTH_TOKEN`: `gh secret set DATABASE_AUTH_TOKEN --body "$(turso db tokens create <db name>)"` (the build runs migrations, so not a read-only token)
+```
+http://reportfocusnews.com, https://reportfocusnews.com {
+	tls {
+		issuer acme
+		issuer internal
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3001 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+```
 
-Run it by hand from the Actions tab (Deploy, then Run workflow), and run `scripts/smoke.sh` yourself after a manual `fly deploy`.
+Caddy asks Let's Encrypt for a certificate and falls back to one it issues itself, so the site answers Cloudflare before the domain points at the server. Cloudflare's SSL mode must be "Full" while the self-issued certificate is in use; "Full (strict)" works once the Let's Encrypt one has arrived.
 
-If the deploy or the smoke test fails, the workflow redeploys the image that was running before, with the `fly.toml` from that image's commit, and the run stays red. Tick "rehearse rollback" on a manual run to test this.
+First set-up:
+
+1. Install Docker and Caddy. Create `/srv/report-focus` with `app.env`, `.env` and `data/db/`.
+2. Moving an existing site: put its database file at `data/db/report-focus.db`. A new site skips this and the first start creates the file.
+3. Add the site to the Caddyfile and reload Caddy.
+4. Run a deploy (below), then point the domain at the server.
+
+Every push to `main` deploys itself. `.github/workflows/deploy.yml` waits for CI to pass on the commit, builds the image and pushes it to the GitHub container registry, then over SSH: pulls the image on the server, checks the settings in a throwaway container (`scripts/check-env.ts`), swaps the container and waits for its health check, and runs `scripts/smoke.sh` inside it. The server is ARM, so the image is built on an ARM runner. The workflow needs four repository secrets:
+
+- `DEPLOY_HOST` and `DEPLOY_USER`: the server's address and the user to sign in as (it must be allowed to run Docker).
+- `DEPLOY_SSH_KEY`: a private key made only for deploys. Its public half goes in that user's `~/.ssh/authorized_keys`.
+- `DEPLOY_KNOWN_HOSTS`: the server's host key, from `ssh-keyscan <host>`.
+
+Run it by hand from the Actions tab (Deploy, then Run workflow). If the deploy or the smoke test fails, the workflow puts back the image and `docker-compose.yml` that were running before, and the run stays red. Tick "rehearse rollback" on a manual run to test this.
+
+To start a particular image by hand on the server: `cd /srv/report-focus && IMAGE=<image> docker compose up -d --wait`. `docker inspect -f '{{.Config.Image}}' report-focus` prints the one running now.
+
+To restore a backup:
+
+1. Build the file on your computer: `sqlite3 restore.db < backups/<file>.sql`.
+2. Upload it next to the live one: `scp restore.db <user>@<host>:/srv/report-focus/data/db/restore.db`.
+3. On the server, swap it in with the site stopped: `docker stop report-focus && cd /srv/report-focus/data/db && rm -f report-focus.db-wal report-focus.db-shm && mv restore.db report-focus.db && docker start report-focus`.
+
+Anything written between the backup and the swap is lost.
 
 ### Caching and traffic spikes
 
@@ -209,7 +237,7 @@ Reader pages are cached and rebuilt at most once a minute (live pages every 15 s
 
 - **Errors:** create a free project on [Sentry](https://sentry.io) and set `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` (the second one before building). Nothing is sent while they are empty.
 - **Uptime:** point an uptime checker (Better Stack, UptimeRobot) at `/api/health`. It answers 200 when the site can reach its database and 503 when it can't.
-- **Backups:** besides Turso's own backups, schedule `npm run db:backup` nightly with `BACKUP_S3_BUCKET` set to a private bucket. Restore with `sqlite3 new.db < backups/<file>.sql`. Try a restore once before launch.
+- **Backups:** schedule `npm run db:backup` nightly with `BACKUP_S3_BUCKET` set to a private bucket. Restore with `sqlite3 new.db < backups/<file>.sql`. Try a restore once before launch.
 
 ### Security
 
