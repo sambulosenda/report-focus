@@ -62,3 +62,8 @@ test("the newsroom spots title-case headlines", () => {
   assert.equal(looksTitleCase("Cyril Ramaphosa"), false);
   assert.equal(looksTitleCase("President Cyril Ramaphosa meets Donald Trump in Washington"), false);
 });
+
+test("a quote typed with quotation marks goes without the large drawn one", () => {
+  assert.match(renderMarkdown('> "We are not going back," the minister said.\n> — Lands minister'), /^<blockquote class="quoted"><p>“We are not going back,”/);
+  assert.match(renderMarkdown("> We are not going back."), /^<blockquote><p>/);
+});

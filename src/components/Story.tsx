@@ -222,22 +222,29 @@ export function CardStory({
   story,
   ratio = "3/2",
   showKicker = false,
+  rowOnPhone = false,
   headingAs: Heading = "h3",
 }: {
   story: StoryCard;
   ratio?: keyof typeof RATIO;
   showKicker?: boolean;
+  /** On phones, a headline with a small picture beside it instead of a full-width card. */
+  rowOnPhone?: boolean;
   headingAs?: "h2" | "h3" | "span";
 }) {
   return (
-    <Link href={storyHref(story)} className="story-link group flex flex-col gap-2.5">
-      <span className="relative block">
-        <StoryImage story={story} ratio={ratio} />
-        <Duration story={story} />
+    <Link href={storyHref(story)} className={cn("story-link group flex gap-2.5", rowOnPhone ? "max-sm:gap-3 max-sm:border-b max-sm:border-line max-sm:py-3.5 sm:flex-col" : "flex-col")}>
+      {story.heroImage && (
+        <span className={cn("relative block", rowOnPhone && "max-sm:order-last max-sm:w-[104px] max-sm:flex-none")}>
+          <StoryImage story={story} ratio={ratio} sizes={rowOnPhone ? "(min-width: 1024px) 243px, (min-width: 640px) 50vw, 104px" : CARD_SIZES} />
+          <Duration story={story} className={rowOnPhone ? "max-sm:hidden" : undefined} />
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        {showKicker && <Kicker story={story} />}
+        <Heading className={cn("story-title headline text-xl leading-[1.25]", rowOnPhone && "max-sm:text-lg")}>{smartQuotes(story.title)}</Heading>
+        <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
       </span>
-      {showKicker && <Kicker story={story} />}
-      <Heading className="story-title headline text-xl leading-[1.25]">{smartQuotes(story.title)}</Heading>
-      <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
     </Link>
   );
 }

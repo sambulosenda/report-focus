@@ -22,6 +22,7 @@ import { KIND_LABEL } from "@/db/schema";
 import { inlineAdHtml } from "@/lib/ads";
 import { correctionsFor } from "@/lib/corrections";
 import { canOptimize } from "@/lib/images";
+import { unseen } from "@/lib/home";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdownWithBreaks } from "@/lib/markdown";
 import { allCategories, liveUpdatesFor, mostRead, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
@@ -168,14 +169,16 @@ export default async function ArticlePage({ params }: Props) {
     );
   }
 
-  const [related, popular, updates, corrections, indexed, cats] = await Promise.all([
+  const [related, mostReadNow, updates, corrections, indexed, cats] = await Promise.all([
     relatedStories(article.id, article.categoryId, article.tags),
-    mostRead(5),
+    mostRead(10),
     article.kind === "live" ? liveUpdatesFor(article.id) : Promise.resolve([]),
     correctionsFor(article.id),
     indexedTopics(),
     allCategories(),
   ]);
+  // Most Read never lists the story being read, or one already shown under "More from".
+  const popular = unseen(mostReadNow, new Set([article.id, ...related.map((s) => s.id)]), 5);
   const indexedSet = new Set(indexed.map(([s]) => s));
   const sectionSlugs = new Set(cats.map((c) => c.slug));
   const publicAuthor = hasPublicAuthorProfile(author);
@@ -183,6 +186,12 @@ export default async function ArticlePage({ params }: Props) {
   const updatedAt = lastUpdate && lastUpdate > article.updatedAt ? lastUpdate : article.updatedAt;
   const updated = article.publishedAt && updatedAt.getTime() - article.publishedAt.getTime() > 10 * 60e3;
   const tags = storyTags(article.tags);
+  // Only topics with a page to open are shown. The rest still go to search engines as keywords.
+  const topics = tags.flatMap((t) => {
+    const s = tagSlug(t);
+    const href = sectionSlugs.has(s) ? `/${s}` : indexedSet.has(s) ? tagHref(t) : null;
+    return href ? [{ name: tagName(t), href }] : [];
+  });
   const latestUpdates = [...updates].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, 3);
   const words = markdownWordCount(article.body);
   const liveEnded = article.kind === "live" && Date.now() - updatedAt.getTime() > 3 * 864e5;
@@ -244,7 +253,9 @@ export default async function ArticlePage({ params }: Props) {
       <article id="story" className="mx-auto max-w-[1280px] px-4 pb-16 pt-[18px] md:px-6 md:pb-[72px] md:pt-9">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(crumbsLd) }} />
-        <header className="mx-auto max-w-[780px]">
+        {/* Headline, picture, text and "More from" share one left edge: 680px of text, a 56px gap and a 320px rail. */}
+        <div className="mx-auto max-w-[1056px]">
+        <header className="max-w-[780px]">
           <div className="mb-2.5 flex flex-wrap items-center gap-2 text-xs font-bold md:mb-3.5 md:gap-2.5 md:text-[13px]">
             {article.kind === "live" && <LiveBadge />}
             {article.isBreaking && article.kind !== "live" && (
@@ -273,7 +284,7 @@ export default async function ArticlePage({ params }: Props) {
                 <p>
                   By{" "}
                   {publicAuthor ? (
-                    <Link href={`/author/${author.slug}`} className="font-extrabold text-ink hover:underline">
+                    <Link href={`/author/${author.slug}`} className="inline-flex min-h-6 items-center font-extrabold text-ink hover:underline">
                       {author.name}
                     </Link>
                   ) : (
@@ -306,7 +317,7 @@ export default async function ArticlePage({ params }: Props) {
         </header>
 
         {article.heroImage && (
-          <figure className="-mx-4 mt-4 md:mx-auto md:mt-[30px] md:max-w-[1080px]">
+          <figure className="-mx-4 mt-4 md:mx-0 md:mt-[30px]">
             <span className="relative block aspect-video w-full bg-mist">
               <Image
                 src={article.heroImage}
@@ -314,14 +325,14 @@ export default async function ArticlePage({ params }: Props) {
                 fill
                 priority
                 fetchPriority="high"
-                sizes="(min-width: 1080px) 1080px, 100vw"
+                sizes="(min-width: 1104px) 1056px, 100vw"
                 unoptimized={!canOptimize(article.heroImage)}
                 className="object-cover"
               />
             </span>
             {(article.heroCaption || article.heroCredit) && (
               <figcaption className="px-4 pt-2 text-xs leading-[1.45] text-muted md:mt-2.5 md:px-0 md:pt-0 md:text-[13px]">
-                {article.heroCaption}
+                {article.heroCaption && smartQuotes(article.heroCaption)}
                 {article.heroCaption && article.heroCredit && <span aria-hidden className="mx-1.5 text-[#9ca3af]">·</span>}
                 {article.heroCredit && <span className="font-medium text-[#6b7280]">{article.heroCredit}</span>}
               </figcaption>
@@ -329,7 +340,7 @@ export default async function ArticlePage({ params }: Props) {
           </figure>
         )}
 
-        <div className="mt-5 flex flex-col gap-14 md:mt-10 lg:flex-row lg:justify-center">
+        <div className="mt-5 flex flex-col gap-14 md:mt-10 lg:flex-row lg:justify-between">
           <div className="min-w-0 lg:max-w-[680px] lg:flex-[999_1_560px]">
             {latestUpdates.length > 0 && (
               <section aria-labelledby="latest-updates" className="mb-5 border border-line p-3.5 md:mb-8 md:px-5 md:py-[18px]">
@@ -349,7 +360,7 @@ export default async function ArticlePage({ params }: Props) {
                         <time dateTime={u.createdAt.toISOString()} className="w-[58px] flex-none text-xs font-extrabold text-ink md:w-16 md:text-[13px] md:font-bold">
                           {formatTime(u.createdAt)}
                         </time>
-                        <span className="text-sm leading-[1.45] text-ink md:text-[15px]">{u.title || u.body}</span>
+                        <span className="text-sm leading-[1.45] text-ink md:text-[15px]">{smartQuotes(u.title || u.body)}</span>
                       </Link>
                     </li>
                   ))}
@@ -365,33 +376,30 @@ export default async function ArticlePage({ params }: Props) {
             <CorrectionHistory articleId={article.id} />
             <FollowCard list={storyFollowList(article.id)} title="Follow this story" description="Get a weekday email when this story changes or new live updates are posted. Confirm your email to start; unsubscribe at any time." />
 
-            {tags.length > 0 && (
+            {topics.length > 0 && (
               <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-1" aria-label="Topics">
-                {tags.map((t) => {
-                  const slug = tagSlug(t);
-                  const href = sectionSlugs.has(slug) ? `/${slug}` : indexedSet.has(slug) ? tagHref(t) : null;
-                  return (
-                    <li key={t}>
-                      {href ? (
-                        <Link href={href} className="inline-flex py-1 text-[13px] font-bold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
-                          {tagName(t)}
-                        </Link>
-                      ) : (
-                        <span className="inline-flex py-1 text-[13px] font-semibold text-muted">{tagName(t)}</span>
-                      )}
-                    </li>
-                  );
-                })}
+                {topics.map((t) => (
+                  <li key={t.href}>
+                    <Link href={t.href} className="inline-flex py-1 text-[13px] font-bold text-ink underline decoration-line-2 underline-offset-4 hover:decoration-ink">
+                      {t.name}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             )}
 
+            <div className="mt-6 flex items-center justify-between gap-4 border-t border-line pt-2">
+              <p className="text-sm font-extrabold text-ink">Share this story</p>
+              <ShareButtons url={url} title={article.title} />
+            </div>
+
             {publicAuthor && (
-              <div className="mt-8 flex items-start gap-4 border-t border-line pt-5">
+              <div className="mt-2 flex items-start gap-4 border-t border-line pt-5">
                 <Avatar name={author.name} url={author.avatarUrl} size={52} />
                 <div className="text-[15px] leading-normal">
                   <p className="font-extrabold text-ink">{author.name}</p>
-                  <p className="text-muted">{author.bio ?? `${author.name} reports for ${SITE_NAME}.`}</p>
-                  <Link href={`/author/${author.slug}`} className="mt-1.5 inline-block text-sm font-bold text-ink underline underline-offset-4 hover:text-teal">
+                  <p className="text-muted">{smartQuotes(author.bio ?? `${author.name} reports for ${SITE_NAME}.`)}</p>
+                  <Link href={`/author/${author.slug}`} className="mt-1 inline-flex min-h-6 items-center text-sm font-bold text-ink underline underline-offset-4 hover:text-teal">
                     More from {author.name.split(" ")[0]}
                   </Link>
                 </div>
@@ -415,16 +423,17 @@ export default async function ArticlePage({ params }: Props) {
 
         {related.length > 0 && (
           <section className="mt-16" aria-labelledby="more-from">
-            <SectionTitle id="more-from" className="mb-5">
+            <SectionTitle id="more-from" className="sm:mb-5">
               More from {category?.name ?? SITE_NAME}
             </SectionTitle>
-            <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid sm:grid-cols-2 sm:gap-7 lg:grid-cols-4">
               {related.map((s) => (
-                <CardStory key={s.id} story={s} />
+                <CardStory key={s.id} story={s} rowOnPhone />
               ))}
             </div>
           </section>
         )}
+        </div>
       </article>
     </>
   );
