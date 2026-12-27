@@ -385,18 +385,24 @@ export const publicArticle = cache(async (slug: string) => {
 /** Top stories for each section, fetched in one pass for the homepage rails. */
 export async function sectionRails(cats: { id: number }[], perSection = 4) {
   if (cats.length === 0) return new Map<number, StoryCard[]>();
+  // Ranked inside each section, so a busy desk can't push a quiet one off the page.
+  const ranked = db
+    .select({ id: articles.id, place: sql<number>`row_number() over (partition by ${articles.categoryId} order by ${articles.publishedAt} desc, ${articles.id} desc)`.as("place") })
+    .from(articles)
+    .where(and(isLive(), inArray(articles.categoryId, cats.map((c) => c.id))))
+    .as("ranked");
   const rows = await db
     .select(storySelect)
     .from(articles)
+    .innerJoin(ranked, eq(ranked.id, articles.id))
     .leftJoin(categories, eq(categories.id, articles.categoryId))
     .innerJoin(users, eq(users.id, articles.authorId))
-    .where(and(isLive(), inArray(articles.categoryId, cats.map((c) => c.id))))
-    .orderBy(desc(articles.publishedAt))
-    .limit(cats.length * 25);
+    .where(lte(ranked.place, perSection))
+    .orderBy(...newestFirst);
   const map = new Map<number, StoryCard[]>();
   for (const r of rows) {
     const list = map.get(r.categoryId!) ?? [];
-    if (list.length < perSection) list.push(r);
+    list.push(r);
     map.set(r.categoryId!, list);
   }
   return map;

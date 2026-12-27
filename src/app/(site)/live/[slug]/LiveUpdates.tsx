@@ -26,6 +26,7 @@ import {
 } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { liveUpdatesFor, liveUpdateStats, publicArticle, relatedStories, storiesOfKind } from "@/lib/queries";
+import { smartQuotes } from "@/lib/typography";
 import { excerpt, formatTime, siteUrl, timeAgo } from "@/lib/utils";
 
 const FIRST_PAGE = 20;
@@ -127,7 +128,7 @@ export async function LiveUpdates({ slug, showAll }: { slug: string; showAll: bo
             Updated <time dateTime={lastAt.toISOString()}>{formatTime(lastAt)}</time>
           </span>
         </div>
-        <h1 className="headline mt-3.5 text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[44px] md:leading-[1.08] md:tracking-[-0.015em]">{article.title}</h1>
+        <h1 className="headline mt-3.5 text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[44px] md:leading-[1.08] md:tracking-[-0.015em]">{smartQuotes(article.title)}</h1>
         {article.summary && <p className="mt-3.5 text-lg leading-normal text-ink-2">{article.summary}</p>}
         <p className="mt-3 text-sm text-muted">
           Reporting by{" "}

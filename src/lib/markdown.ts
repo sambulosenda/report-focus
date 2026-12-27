@@ -1,5 +1,6 @@
 import { Marked, type Tokens } from "marked";
 import { canOptimize } from "@/lib/images";
+import { smartQuotesHtml } from "@/lib/typography";
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -71,7 +72,7 @@ function imageSrc(url: string) {
 }
 
 export function renderMarkdown(source: string) {
-  return marked.parse(source, { async: false }) as string;
+  return smartQuotesHtml(marked.parse(source, { async: false }) as string);
 }
 
 /**
@@ -90,10 +91,10 @@ export function renderMarkdownWithBreaks(source: string, insert: string) {
     if (t.type !== "paragraph") return;
     seen++;
     if (placed < 3 && seen >= 3 && (seen - 3) % 6 === 0 && total - seen >= 2) {
-      html += marked.parser(Object.assign(tokens.slice(start, i + 1), { links: tokens.links })) + insert;
+      html += smartQuotesHtml(marked.parser(Object.assign(tokens.slice(start, i + 1), { links: tokens.links }))) + insert;
       start = i + 1;
       placed++;
     }
   });
-  return html + marked.parser(Object.assign(tokens.slice(start), { links: tokens.links }));
+  return html + smartQuotesHtml(marked.parser(Object.assign(tokens.slice(start), { links: tokens.links })));
 }

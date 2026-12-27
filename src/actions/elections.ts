@@ -2,7 +2,6 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { storeElectionResult } from "@/lib/election-results";
-import { ELECTION_PATH } from "@/lib/elections";
 import type { FormState } from "./auth";
 export async function saveElectionResult(_previous: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser("editor");
@@ -17,6 +16,9 @@ export async function saveElectionResult(_previous: FormState, form: FormData): 
       registeredVoters: number("registeredVoters"), spoiledVotes: number("spoiledVotes"), ballotsCast: number("ballotsCast"), stationsCounted: number("stationsCounted"), stationsTotal: number("stationsTotal"),
       parties: names.map((name, i) => ({ name, votes: votes[i] === "" ? NaN : Number(votes[i]) })), sourceName: form.get("sourceName"), sourceUrl: form.get("sourceUrl"), sourceAsOf: `${localTime}:00+02:00`, note: form.get("note") ?? "" },
   });
-  if (result.ok) { revalidatePath(ELECTION_PATH); revalidatePath("/newsroom/elections"); }
+  if (result.ok) {
+    // The menu on every page links to the results once one is published.
+    revalidatePath("/", "layout");
+  }
   return result;
 }

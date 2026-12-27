@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { excerpt, formatTime, siteUrl } from "@/lib/utils";
-import { ldJson, organizationLd, pageMeta, websiteLd } from "@/lib/seo";
+import { cn, excerpt, formatTime, siteUrl, timeAgo } from "@/lib/utils";
+import { bylineName, isDeskByline, ldJson, organizationLd, pageMeta, websiteLd } from "@/lib/seo";
+import { frontLayout, fullRows, sameRun, unseen } from "@/lib/home";
+import { smartQuotes } from "@/lib/typography";
 import { tagHref, tagName, tagSlug } from "@/lib/tags";
 import { indexedTopics } from "@/lib/topic-queries";
 import { HOME_DESCRIPTION, HOME_TITLE, orderSections } from "@/lib/site";
@@ -15,6 +17,7 @@ import {
   OpinionStory,
   ResponsiveStackStory,
   SectionBlock,
+  SectionHeader,
   SectionTitle,
   StoryImage,
   VideoCard,
@@ -52,12 +55,12 @@ function siteLd() {
 }
 
 export default async function HomePage() {
-  const [front, popular, rawCats, videos, opinion, live, rawChips, indexed] = await Promise.all([
+  const [front, popular, rawCats, videos, comment, live, rawChips, indexed] = await Promise.all([
     homeTop(5),
-    mostRead(15),
+    mostRead(20),
     allCategories(),
     storiesOfKind(["video"], 5),
-    storiesOfKind(["analysis", "opinion", "explainer"], 3),
+    storiesOfKind(["analysis", "opinion", "explainer"], 12),
     currentLiveStory(),
     trendingTags(12),
     indexedTopics(),
@@ -68,13 +71,13 @@ export default async function HomePage() {
   const chips = rawChips
     .map((c) => {
       const slug = tagSlug(c.slug);
-      return { ...c, slug, href: sectionSlugs.has(slug) ? `/${slug}` : indexedSet.has(slug) ? tagHref(slug) : null };
+      // Sections are already in the menu above, so this row is for topics only.
+      return { ...c, slug, href: !sectionSlugs.has(slug) && indexedSet.has(slug) ? tagHref(slug) : null };
     })
     .filter((c): c is { slug: string; label: string; href: string } => c.href !== null)
     .slice(0, 6);
 
   const { lead } = front;
-  const stack = front.stack.filter((s) => s !== undefined);
   if (!lead) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-24 text-center">
@@ -84,23 +87,33 @@ export default async function HomePage() {
     );
   }
 
-  const shown = new Set(stack.map((s) => s.id));
-  const aboveFold = new Set([lead.id, ...shown]);
-  const bullets = (await relatedStories(lead.id, lead.categoryId, lead.tags, 2 + stack.length, "video")).filter((s) => !shown.has(s.id)).slice(0, 2);
-  // Keep Top Stories distinct from the lead and left-hand headline stack above the fold.
-  const distinctPopular = popular.filter((s) => !aboveFold.has(s.id));
-  const top = (distinctPopular.length >= 5 ? distinctPopular : popular).slice(0, 8);
+  const pinnedIds = new Set([...front.pinned.values()].map((p) => p.story.id));
+  const { quiet, stories: stack } = frontLayout(front.stack.filter((s) => s !== undefined), pinnedIds);
+
+  // Each story appears once on the page. Every block below takes only what the blocks above it left.
+  const shown = new Set([lead.id, ...stack.map((s) => s.id)]);
+  const take = <T extends { id: number }>(stories: T[], limit: number) => {
+    const picked = unseen(stories, shown, limit);
+    picked.forEach((s) => shown.add(s.id));
+    return picked;
+  };
+  // Opinion and video have few stories, so their bands choose before the lists that can draw on everything.
+  // Opinion is one person's view, so a piece without a named writer isn't promoted here.
+  const opinion = take(comment.filter((s) => !isDeskByline(s.author.name)), 3);
+  const clips = take(videos, 5);
+  // Related headlines sit under the lead without dates, so they have to belong to the same run of news.
+  const related = await relatedStories(lead.id, lead.categoryId, lead.tags, 8 + stack.length, "video");
+  const bullets = take(related.filter((s) => sameRun(s, lead)), 2);
+  const top = take(popular, quiet ? 6 : 8);
   // When the live story is already the lead, point to its newest post instead of repeating the headline.
   const liveLatest = live && live.id === lead.id ? await newestLiveUpdate(live.id) : undefined;
 
-  const rails = await sectionRails(cats, 4);
-  const blocks = cats.map((c) => ({ cat: c, stories: rails.get(c.id) ?? [] })).filter((b) => b.stories.length > 0);
+  // Enough per section to fill its block even when the top of the page has used its newest stories.
+  const rails = await sectionRails(cats, 4 + shown.size);
+  const blocks = cats.map((c) => ({ cat: c, stories: take(rails.get(c.id) ?? [], 4) })).filter((b) => b.stories.length > 0);
   const row1 = blocks.slice(0, 3);
-  const extra = blocks.slice(3);
-  // Avoid single-story stub cards in the secondary grid when plenty of fuller desks exist, and balance 3-column rows.
-  const fuller = extra.filter((b) => b.stories.length >= 2);
-  const candidateRow2 = fuller.length >= 3 ? fuller : extra;
-  const row2 = candidateRow2.length > 6 ? candidateRow2.slice(0, Math.floor(candidateRow2.length / 3) * 3) : candidateRow2;
+  // A section with a single story looks unfinished, so it waits until there are at least two.
+  const row2 = fullRows(blocks.slice(3).filter((b) => b.stories.length >= 2));
 
   return (
     <>
@@ -126,14 +139,14 @@ export default async function HomePage() {
         </div>
       )}
 
-      <div className="mx-auto max-w-[1280px] px-4 pb-0 pt-4 md:px-6 md:pb-[52px] md:pt-[26px]">
+      <div className={cn("mx-auto max-w-[1280px] px-4 pb-0 pt-4 md:px-6 md:pt-[26px]", quiet ? "md:pb-4" : "md:pb-[52px]")}>
         <h1 className="sr-only">Report Focus News — Zimbabwe, South Africa and Africa News</h1>
-        <section className="grid gap-y-5 md:grid-cols-2 md:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(0,1.1fr)]">
+        <section className={cn("grid gap-y-5 md:gap-8", quiet ? "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]" : "md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(0,1.1fr)]")}>
           {/* Lead story */}
-          <article className="flex min-w-0 flex-col gap-2.5 md:col-span-2 md:gap-3 lg:order-2 lg:col-span-1">
+          <article className={cn("flex min-w-0 flex-col gap-2.5 md:gap-3", !quiet && "md:col-span-2 lg:order-2 lg:col-span-1")}>
             {lead.heroImage ? (
               <Link href={storyHref(lead)} aria-label={lead.title} className="relative -mx-4 block md:mx-0">
-                <StoryImage story={lead} priority fallbackAlt sizes="(min-width: 1280px) 600px, (min-width: 1024px) 48vw, 100vw" />
+                <StoryImage story={lead} priority fallbackAlt sizes={quiet ? "(min-width: 1280px) 850px, (min-width: 1024px) 68vw, 100vw" : "(min-width: 1280px) 600px, (min-width: 1024px) 48vw, 100vw"} />
                 {lead.kind === "live" && <LiveBadge className="absolute left-3 top-3 md:left-3.5 md:top-3.5" />}
               </Link>
             ) : (
@@ -142,16 +155,21 @@ export default async function HomePage() {
             <Kicker story={lead} />
             <h2>
               <Link href={storyHref(lead)} className="story-title headline block text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[44px] md:leading-[1.06] md:tracking-[-0.015em]">
-                {lead.title}
+                {smartQuotes(lead.title)}
               </Link>
             </h2>
-            {lead.summary && <p className="text-base leading-normal text-ink-2 md:text-lg md:leading-[1.55]">{lead.summary}</p>}
+            {lead.summary && <p className="text-base leading-normal text-ink-2 md:text-lg md:leading-[1.55]">{smartQuotes(lead.summary)}</p>}
+            <p className="text-[13px] text-muted">
+              By <span className="font-bold text-ink">{bylineName(lead.author.name)}</span>
+              {" · "}
+              <time dateTime={lead.publishedAt?.toISOString()}>{timeAgo(lead.publishedAt)}</time>
+            </p>
             {bullets.length > 0 && (
               <ul className="flex flex-col md:mt-0.5 md:gap-[9px]">
                 {bullets.map((b) => (
                   <li key={b.id} className="border-t border-line md:border-0">
-                    <Link href={storyHref(b)} className="story-title headline flex min-h-11 items-center text-base leading-[1.28] md:min-h-0 md:items-start md:text-lg md:leading-[1.3]">
-                      {b.title}
+                    <Link href={storyHref(b)} className="story-title headline flex min-h-11 items-center py-2.5 text-base leading-[1.28] md:min-h-0 md:items-start md:py-0 md:text-lg md:leading-[1.3]">
+                      {smartQuotes(b.title)}
                     </Link>
                   </li>
                 ))}
@@ -173,21 +191,34 @@ export default async function HomePage() {
           </article>
 
           {/* Headline stack: single DOM list styled as thumbnails on phones and stacked cards on desktop */}
-          <div className="flex min-w-0 flex-col lg:order-1">
-            {stack.map((s, i) => (
-              <ResponsiveStackStory key={s.id} story={s} withDesktopImage={i === 0} size={i === 0 ? "lg" : "md"} hideOnMobile={i >= 4} />
-            ))}
-          </div>
+          {!quiet && (
+            <div className="flex min-w-0 flex-col lg:order-1">
+              {stack.map((s, i) => (
+                <ResponsiveStackStory key={s.id} story={s} withDesktopImage={i === 0} size={i === 0 ? "lg" : "md"} hideOnMobile={i >= 4} />
+              ))}
+            </div>
+          )}
 
-          {/* Top stories */}
-          <aside className="min-w-0 lg:order-3" aria-labelledby="top-stories">
-            <SectionTitle id="top-stories">Top Stories</SectionTitle>
+          <aside className={cn("min-w-0", quiet ? "max-lg:order-last" : "lg:order-3")} aria-labelledby="most-read">
+            <SectionTitle id="most-read">Most Read</SectionTitle>
             <NumberedList stories={top} />
           </aside>
+
+          {/* On a quiet front the other recent stories run in one row under the lead. */}
+          {quiet && stack.length > 0 && (
+            <div className="min-w-0 lg:col-span-2">
+              <SectionHeader title="Latest" href="/latest" more="All latest" />
+              <div className="flex flex-col md:grid md:grid-cols-2 md:gap-6 lg:grid-cols-4">
+                {stack.map((s) => (
+                  <ResponsiveStackStory key={s.id} story={s} withDesktopImage inRow />
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
-      {videos.length > 0 && (
+      {clips.length > 0 && (
         <section aria-labelledby="trending-videos" className="mt-7 bg-teal pb-6 pt-[22px] text-white md:mt-0 md:pb-10 md:pt-9">
           <div className="mx-auto max-w-[1280px] md:px-6">
             <div className="mb-3.5 flex items-baseline justify-between px-4 md:mb-[18px] md:px-0">
@@ -197,7 +228,7 @@ export default async function HomePage() {
               </Link>
             </div>
             <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 md:grid md:grid-cols-[repeat(auto-fit,minmax(210px,1fr))] md:gap-5 md:overflow-visible md:px-0">
-              {videos.map((v) => (
+              {clips.map((v) => (
                 <VideoCard key={v.id} story={v} className="w-[240px] flex-none md:w-auto" />
               ))}
             </div>
@@ -216,10 +247,10 @@ export default async function HomePage() {
       <AdSlot placement="home" className="mx-auto mt-8 max-w-[970px] px-4 md:mt-4 md:px-6" />
 
       {opinion.length > 0 && (
-        <section aria-labelledby="opinion" className="mx-auto mt-6 max-w-[1280px] px-4 md:mt-10 md:px-6">
-          <div className="flex flex-col gap-1.5 md:gap-5">
+        <section aria-labelledby="opinion" className="mt-8 bg-cream md:mt-12">
+          <div className="mx-auto flex max-w-[1280px] flex-col gap-2 px-4 pb-5 pt-7 md:gap-6 md:px-6 md:pb-11 md:pt-10">
             <SectionTitle id="opinion">Analysis &amp; Opinion</SectionTitle>
-            <div className="flex flex-col md:grid md:grid-cols-[repeat(auto-fit,minmax(240px,1fr))] md:gap-6">
+            <div className="flex flex-col md:grid md:grid-cols-[repeat(auto-fit,minmax(280px,1fr))] md:gap-8">
               {opinion.map((o) => (
                 <OpinionStory key={o.id} story={o} />
               ))}

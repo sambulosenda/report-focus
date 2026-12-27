@@ -30,6 +30,7 @@ import {
   absoluteUrl,
   authorLd,
   breadcrumbLd,
+  bylineName,
   hasPublicAuthorProfile,
   isoDuration,
   isWireByline,
@@ -42,6 +43,7 @@ import {
   storyDescription,
 } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
+import { smartQuotes } from "@/lib/typography";
 import { tagHref, tagName, tagSlug } from "@/lib/tags";
 import { excerpt, formatDateTime, formatTime, readingTime, siteUrl, timeAgo } from "@/lib/utils";
 import { videoEmbedUrl } from "@/lib/video";
@@ -261,21 +263,12 @@ export default async function ArticlePage({ params }: Props) {
               </>
             )}
           </div>
-          <h1 className="headline text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[48px] md:leading-[1.07] md:tracking-[-0.015em]">{article.title}</h1>
-          {article.summary && <p className="story-standfirst mt-3 text-lg leading-normal text-ink-2 md:mt-[18px] md:text-xl">{article.summary}</p>}
+          <h1 className="headline text-[30px] leading-[1.12] tracking-[-0.01em] md:text-[48px] md:leading-[1.07] md:tracking-[-0.015em]">{smartQuotes(article.title)}</h1>
+          {article.summary && <p className="story-standfirst mt-3 text-lg leading-normal text-ink-2 md:mt-[18px] md:text-xl">{smartQuotes(article.summary)}</p>}
 
           <div className="mt-4 md:mt-6 md:flex md:flex-wrap md:items-center md:gap-x-5 md:gap-y-3.5 md:border-y md:border-line md:py-4">
             <div className="flex items-center gap-2.5 md:flex-[1_1_260px] md:gap-3">
-              {author.avatarUrl && (
-                <>
-                  <span className="hidden md:block">
-                    <Avatar name={author.name} url={author.avatarUrl} size={44} />
-                  </span>
-                  <span className="md:hidden">
-                    <Avatar name={author.name} url={author.avatarUrl} size={40} />
-                  </span>
-                </>
-              )}
+              {publicAuthor && <Avatar name={author.name} url={author.avatarUrl} size={44} />}
               <div className="text-[13px] leading-[1.4] md:text-sm md:leading-[1.45]">
                 <p>
                   By{" "}
@@ -284,7 +277,7 @@ export default async function ArticlePage({ params }: Props) {
                       {author.name}
                     </Link>
                   ) : (
-                    <span className="font-extrabold text-ink">{author.name}</span>
+                    <span className="font-extrabold text-ink">{bylineName(author.name)}</span>
                   )}
                   {publicAuthor && author.title && <span className="hidden md:inline">, {author.title}</span>}
                 </p>
@@ -295,7 +288,7 @@ export default async function ArticlePage({ params }: Props) {
                       {" · "}Updated <time dateTime={updatedAt.toISOString()}>{timeAgo(updatedAt)}</time>
                     </>
                   )}
-                  <span className="hidden md:inline"> · {readingTime(article.body)} min read</span>
+                  <span> · {readingTime(article.body)} min read</span>
                 </p>
               </div>
             </div>
@@ -394,7 +387,7 @@ export default async function ArticlePage({ params }: Props) {
 
             {publicAuthor && (
               <div className="mt-8 flex items-start gap-4 border-t border-line pt-5">
-                {author.avatarUrl && <Avatar name={author.name} url={author.avatarUrl} size={52} />}
+                <Avatar name={author.name} url={author.avatarUrl} size={52} />
                 <div className="text-[15px] leading-normal">
                   <p className="font-extrabold text-ink">{author.name}</p>
                   <p className="text-muted">{author.bio ?? `${author.name} reports for ${SITE_NAME}.`}</p>

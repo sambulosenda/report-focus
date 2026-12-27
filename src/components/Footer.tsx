@@ -43,7 +43,7 @@ export async function Footer() {
         <div className="flex flex-wrap items-center justify-between gap-5 border-b border-teal-line pb-8">
           <div>
             <Link href="/" aria-label="Report Focus News home" className="hover:no-underline">
-              <Logo dark className="text-[28px] leading-[1.1]" />
+              <Logo dark mark className="text-[28px] leading-[1.1]" />
             </Link>
           </div>
           <ul aria-label="Follow Report Focus News" className="-mx-2.5 flex">
@@ -81,7 +81,7 @@ export async function Footer() {
           <span>© {new Date().getFullYear()} Report Focus News. All rights reserved.</span>
           <span className="flex flex-wrap gap-x-5 gap-y-1.5">
             {FOOTER_LINKS.legal.map((l) => (
-              <Link key={l.label} href={l.href} className="hover:text-white">{l.label}</Link>
+              <Link key={l.label} href={l.href} className="inline-flex min-h-11 items-center hover:text-white md:min-h-6">{l.label}</Link>
             ))}
           </span>
         </div>
