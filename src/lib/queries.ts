@@ -310,7 +310,7 @@ export type SearchType = "all" | "stories" | "video" | "live";
 export type SearchSort = "relevance" | "newest";
 
 /** Matches stories containing every word of the search, anywhere in the headline, summary, tags or text. */
-export async function searchStories(q: string, { type = "all", sort = "relevance", limit = 20, offset = 0 }: { type?: SearchType; sort?: SearchSort; limit?: number; offset?: number } = {}) {
+export async function searchStories(q: string, { type = "all", sort = "relevance", section, limit = 20, offset = 0 }: { type?: SearchType; sort?: SearchSort; section?: number; limit?: number; offset?: number } = {}) {
   const clean = q.replace(/[%_]/g, "").trim();
   const words = [...new Set(clean.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 8);
   if (words.length === 0) return { rows: [], total: 0 };
@@ -321,7 +321,7 @@ export async function searchStories(q: string, { type = "all", sort = "relevance
     const term = `%${w}%`;
     return or(like(articles.title, term), like(articles.summary, term), like(articles.tags, term), like(articles.body, term));
   });
-  const where = and(isLive(), kindFilter, ...matches);
+  const where = and(isLive(), kindFilter, section ? eq(articles.categoryId, section) : undefined, ...matches);
   const allIn = (col: Column) => and(...words.map((w) => like(col, `%${w}%`)));
   // Relevance: the exact phrase in the headline first, then every word in the headline, then in the summary or tags, then text-only matches.
   const rank = sql`case when ${articles.title} like ${phrase} then 0 when ${allIn(articles.title)} then 1 when ${or(allIn(articles.summary), allIn(articles.tags))} then 2 else 3 end`;

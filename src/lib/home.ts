@@ -16,9 +16,13 @@ export function isFresh(story: Dated, now = Date.now()) {
  * A quiet front shows at most four stories in a row under the lead, so a slow week doesn't fill a column with old news.
  */
 export function frontLayout<T extends Dated>(stack: T[], pinnedIds: ReadonlySet<number>, now = Date.now()): { quiet: boolean; stories: T[] } {
-  const current = stack.filter((s) => pinnedIds.has(s.id) || isFresh(s, now));
-  if (current.length >= MIN_FRESH_STACK) return { quiet: false, stories: current };
-  return { quiet: true, stories: stack.slice(0, 4) };
+  // A pin keeps a story on the page, but an old pinned story doesn't make it a busy day.
+  if (stack.filter((s) => isFresh(s, now)).length >= MIN_FRESH_STACK) {
+    return { quiet: false, stories: stack.filter((s) => pinnedIds.has(s.id) || isFresh(s, now)) };
+  }
+  const pinned = stack.filter((s) => pinnedIds.has(s.id));
+  const kept = new Set([...pinned, ...stack.filter((s) => !pinnedIds.has(s.id))].slice(0, 4));
+  return { quiet: true, stories: stack.filter((s) => kept.has(s)) };
 }
 
 /** True when two stories were published within 30 days of each other. */

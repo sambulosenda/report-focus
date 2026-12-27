@@ -23,7 +23,7 @@ export function smartQuotes(text: string) {
   return curl(text, "").out;
 }
 
-const INLINE = /^<\/?(?:a|em|strong|del|b|i|span)\b/i;
+const INLINE = /^<\/?(?:a|em|strong|del|b|i|span|code)\b/i;
 
 /** The same for rendered HTML: only the words between tags change, never attributes or code. */
 export function smartQuotesHtml(html: string) {
@@ -38,17 +38,23 @@ export function smartQuotesHtml(html: string) {
         if (!INLINE.test(part)) prev = "";
         return part;
       }
-      if (code > 0 || !part) return part;
-      const done = curl(part.replace(/&quot;/g, '"').replace(/&#39;/g, "'"), prev);
+      if (!part) return part;
+      if (code > 0) {
+        prev = part.slice(-1);
+        return part;
+      }
+      const done = curl(part.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, "\u00a0"), prev);
       prev = done.prev;
       return done.out;
     })
     .join("");
 }
 
-/** True when most longer words of a headline start with a capital, which is not house style. */
+const SMALL_WORDS = new Set(["with", "from", "into", "over", "after", "amid", "than", "that", "their"]);
+
+/** True when every longer word of a headline starts with a capital, which is not house style. */
 export function looksTitleCase(headline: string) {
   const words = headline.split(/\s+/).slice(1).filter((w) => /^[A-Za-z][A-Za-z'’-]{3,}$/.test(w));
-  if (words.length < 4) return false;
-  return words.filter((w) => /^[A-Z]/.test(w)).length / words.length >= 0.8;
+  // One lower-case word such as "meets" is enough to show the capitals around it are names.
+  return words.length >= 4 && words.every((w) => /^[A-Z]/.test(w) || SMALL_WORDS.has(w));
 }

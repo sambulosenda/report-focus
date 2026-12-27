@@ -5,7 +5,7 @@ import { ElectionResults } from "@/components/ElectionResults";
 import { CardStory, SectionTitle } from "@/components/Story";
 import { publicElectionResults } from "@/lib/election-results";
 import { DEMO_RESULTS, ELECTION_PATH, ELECTION_SOURCE } from "@/lib/elections";
-import { searchStories } from "@/lib/queries";
+import { categoryBySlug, searchStories } from "@/lib/queries";
 import { ldJson, pageMeta, webPageLd } from "@/lib/seo";
 import { SITE_NAME } from "@/lib/site";
 import { siteUrl } from "@/lib/utils";
@@ -17,11 +17,21 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const demo = (await searchParams).demo === "1";
   return pageMeta({ title: demo ? "Demo: South Africa election results" : "South Africa local election results 2026", description: DESCRIPTION, path: ELECTION_PATH, noindex: demo, noNewsIndex: true });
 }
+/** Our newest South Africa election stories. The page still works without them, so a failed lookup shows none. */
+async function electionCoverage() {
+  try {
+    const section = await categoryBySlug("south-africa");
+    return section ? (await searchStories("election", { type: "stories", sort: "newest", section: section.id, limit: 6 })).rows : [];
+  } catch {
+    return [];
+  }
+}
+
 export default async function ElectionsPage({ searchParams }: Props) {
   const demo = (await searchParams).demo === "1";
   const results = demo ? DEMO_RESULTS : await publicElectionResults();
   // With nothing to tabulate yet, readers get our reporting on the vote instead of empty filters.
-  const coverage = results.length ? [] : (await searchStories("election", { type: "stories", sort: "newest", limit: 24 })).rows.filter((s) => s.category?.slug === "south-africa").slice(0, 6);
+  const coverage = results.length ? [] : await electionCoverage();
   const ld = webPageLd({
     name: "South Africa local election results 2026",
     breadcrumbName: "SA Elections 2026",
