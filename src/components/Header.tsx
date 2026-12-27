@@ -2,6 +2,8 @@ import Link from "next/link";
 import { currentLiveStory, allCategories, storiesOfKind } from "@/lib/queries";
 import { orderSections } from "@/lib/site";
 import { whatsappChannelUrl } from "@/lib/whatsapp";
+import { publicElectionResults } from "@/lib/election-results";
+import { ELECTION_PATH } from "@/lib/elections";
 import { emailIsLive } from "@/lib/email";
 import { formatLongDate } from "@/lib/utils";
 import { Logo } from "./Logo";
@@ -13,16 +15,18 @@ import { storyHref } from "./Story";
 export async function Header() {
   // The header also frames error and 404 pages, so a database outage leaves it with just the basics.
   // It reads no sign-in cookie, so reader pages can be cached for everyone. Staff signed in already are sent on from /login.
-  const [cats, live, videos] = await Promise.all([
+  const [cats, live, videos, results] = await Promise.all([
     allCategories().catch(() => []),
     currentLiveStory().catch(() => null),
     // If the lookup fails, keep the link rather than hide it until the next rebuild.
     storiesOfKind(["video"], 1).catch(() => null),
+    publicElectionResults().catch(() => []),
   ]);
   const channelUrl = whatsappChannelUrl();
   const sections = orderSections(cats).map((cat) => ({ label: cat.name, href: `/${cat.slug}` }));
   const core = sections.filter((s) => ["/zimbabwe", "/south-africa", "/africa"].includes(s.href));
-  const nav = [...core, { label: "SA Elections", href: "/elections/south-africa-2026" },
+  // The results page joins the menu once an editor has published a result, so the link never leads to an empty page.
+  const nav = [...core, ...(results.length ? [{ label: "SA Elections", href: ELECTION_PATH }] : []),
     ...(live ? [{ label: "Live", href: "/live" }] : []),
     ...sections.filter((s) => !core.includes(s)),
     ...(videos === null || videos.length ? [{ label: "Video", href: "/video" }] : [])];
@@ -37,7 +41,7 @@ export async function Header() {
           </div>
         </div>
         <Link href="/" aria-label="Report Focus News home" className="hover:no-underline">
-          <Logo className="text-[22px] md:text-[clamp(30px,2.8vw,40px)]" />
+          <Logo mark className="text-[21px] md:text-[clamp(30px,2.8vw,40px)]" />
         </Link>
         <div className="flex items-center justify-end gap-2.5 md:flex-[1_1_180px]">
           <Link href="/saved" className="hidden min-h-11 items-center text-sm font-bold text-teal hover:underline md:inline-flex">Saved articles</Link>

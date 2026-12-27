@@ -11,7 +11,8 @@ import { LoadMore } from "@/components/StoryGrid";
 import { TipForm } from "@/components/TipForm";
 import { redirectLegacyOrNotFound } from "@/lib/legacy-redirect";
 import { renderMarkdown } from "@/lib/markdown";
-import { collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedDescription, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
+import { bylineName, collectionLd, ldJson, metaDescription, NOT_FOUND_METADATA, pagedDescription, pagedTitle, pageMeta, sectionMetaDescription, webPageLd } from "@/lib/seo";
+import { smartQuotes } from "@/lib/typography";
 import { tagHref, tagName, tagSlug } from "@/lib/tags";
 import { allCategories, categoryBySlug, countInCategory, mostRead, storiesInCategory, trendingTags } from "@/lib/queries";
 import { indexedTopics } from "@/lib/topic-queries";
@@ -137,11 +138,11 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
         <section aria-label={`Top ${cat.name} stories`} className="mt-7 flex flex-col gap-8 lg:flex-row">
           <Link href={storyHref(lead)} className="story-link group flex min-w-0 flex-col gap-3 lg:flex-[2_1_560px]">
             <StoryImage story={lead} priority sizes="(min-width: 1280px) 820px, (min-width: 1024px) 64vw, 100vw" />
-            <Kicker story={lead} />
-            <h2 className="story-title headline text-[26px] leading-[1.12] tracking-[-0.01em] md:text-[32px] md:leading-[1.1]">{lead.title}</h2>
-            {lead.summary && <span className="text-base leading-normal text-ink-2 md:text-lg">{lead.summary}</span>}
+            <Kicker story={lead} within={cat.slug} />
+            <h2 className="story-title headline text-[26px] leading-[1.12] tracking-[-0.01em] md:text-[32px] md:leading-[1.1]">{smartQuotes(lead.title)}</h2>
+            {lead.summary && <span className="text-base leading-normal text-ink-2 md:text-lg">{smartQuotes(lead.summary)}</span>}
             <span className="text-[13px] text-muted">
-              By {lead.author.name} · {timeAgo(lead.publishedAt)}
+              By {bylineName(lead.author.name)} · {timeAgo(lead.publishedAt)}
             </span>
           </Link>
           {second.length > 0 && (
@@ -149,8 +150,8 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
               {second.map((s) => (
                 <Link key={s.id} href={storyHref(s)} className="story-link group flex flex-col gap-2">
                   <StoryImage story={s} sizes="(min-width: 1280px) 400px, (min-width: 1024px) 32vw, 100vw" />
-                  <Kicker story={s} />
-                  <h2 className="story-title headline text-[22px] leading-[1.2]">{s.title}</h2>
+                  <Kicker story={s} within={cat.slug} />
+                  <h2 className="story-title headline text-[22px] leading-[1.2]">{smartQuotes(s.title)}</h2>
                   <span className="text-[13px] text-muted">{timeAgo(s.publishedAt)}</span>
                 </Link>
               ))}
@@ -167,7 +168,7 @@ export async function SectionPage({ params, pageNumber = 1 }: Props) {
               <ol className="mt-2">
                 {river.map((s) => (
                   <li key={s.id} className="border-b border-line">
-                    <RiverStory story={s} time={riverTime(s.publishedAt)} />
+                    <RiverStory story={s} time={riverTime(s.publishedAt)} within={cat.slug} />
                   </li>
                 ))}
               </ol>

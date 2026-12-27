@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { bylineName } from "@/lib/seo";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AutoSubmitSelect } from "@/components/AutoSubmitSelect";
@@ -100,7 +101,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <ol>
             {rows.map((s) => (
               <li key={s.id} className="border-b border-line">
-                <RiverStory story={s} title={highlight(s.title, q)} meta={`${s.author.name} · ${timeAgo(s.publishedAt)}`} imageWidth="md:w-[160px]" headingAs="h2" />
+                <RiverStory story={s} title={highlight(s.title, q)} meta={`${bylineName(s.author.name)} · ${timeAgo(s.publishedAt)}`} imageWidth="md:w-[160px]" headingAs="h2" />
               </li>
             ))}
           </ol>

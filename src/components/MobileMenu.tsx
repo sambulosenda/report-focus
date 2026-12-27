@@ -79,7 +79,7 @@ export function MobileMenu({ sections, channelUrl, newsletters }: Props) {
               <CloseIcon />
             </button>
             <Link href="/" aria-label="Report Focus News home" onClick={() => setOpen(false)}>
-              <Logo className="text-2xl" />
+              <Logo mark className="text-[21px]" />
             </Link>
             <span className="w-11" aria-hidden />
           </div>

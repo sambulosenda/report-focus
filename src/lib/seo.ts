@@ -96,6 +96,11 @@ export function isDeskByline(name: string) {
   return DESK_BYLINES.has(key) || key in WIRES;
 }
 
+/** The byline readers see. "News Reporter" is an old account name; the editorial standards page explains "Staff Reporter". */
+export function bylineName(name: string) {
+  return name.trim().toLowerCase() === "news reporter" ? "Staff Reporter" : name;
+}
+
 /**
  * True for a news agency byline. Agency stories run word for word without a syndication licence, so they are kept
  * out of search results and sitemaps: the agency's own copy is the original, and ours would only compete with it.

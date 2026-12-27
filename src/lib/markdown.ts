@@ -1,5 +1,6 @@
 import { Marked, type Tokens } from "marked";
 import { canOptimize } from "@/lib/images";
+import { smartQuotesHtml } from "@/lib/typography";
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -42,13 +43,15 @@ const marked: Marked = new Marked({
         const rest = text.trim().replace(label, "");
         return `<aside class="what-to-know"><p class="what-to-know-label">What to know</p>${marked.parse(rest, { async: false })}</aside>`;
       }
+      // A quote typed with its own quotation marks goes without the large drawn one.
+      const open = /^["“]/.test(text.trim()) ? '<blockquote class="quoted">' : "<blockquote>";
       const lines = text.trim().split("\n");
       const cite = lines[lines.length - 1].match(/^(?:—|--)\s*(.+)$/);
       if (lines.length > 1 && cite) {
         const quote = lines.slice(0, -1).join("\n");
-        return `<blockquote>${marked.parse(quote, { async: false })}<footer>— ${marked.parseInline(cite[1], { async: false })}</footer></blockquote>`;
+        return `${open}${marked.parse(quote, { async: false })}<footer>— ${marked.parseInline(cite[1], { async: false })}</footer></blockquote>`;
       }
-      return `<blockquote>${this.parser.parse(tokens)}</blockquote>`;
+      return `${open}${this.parser.parse(tokens)}</blockquote>`;
     },
     image({ href, title, text }: Tokens.Image) {
       const caption = title || "";
@@ -71,7 +74,7 @@ function imageSrc(url: string) {
 }
 
 export function renderMarkdown(source: string) {
-  return marked.parse(source, { async: false }) as string;
+  return smartQuotesHtml(marked.parse(source, { async: false }) as string);
 }
 
 /**
@@ -90,10 +93,10 @@ export function renderMarkdownWithBreaks(source: string, insert: string) {
     if (t.type !== "paragraph") return;
     seen++;
     if (placed < 3 && seen >= 3 && (seen - 3) % 6 === 0 && total - seen >= 2) {
-      html += marked.parser(Object.assign(tokens.slice(start, i + 1), { links: tokens.links })) + insert;
+      html += smartQuotesHtml(marked.parser(Object.assign(tokens.slice(start, i + 1), { links: tokens.links }))) + insert;
       start = i + 1;
       placed++;
     }
   });
-  return html + marked.parser(Object.assign(tokens.slice(start), { links: tokens.links }));
+  return html + smartQuotesHtml(marked.parser(Object.assign(tokens.slice(start), { links: tokens.links })));
 }

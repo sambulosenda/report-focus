@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { StoryCard } from "@/lib/queries";
 import { renderMarkdown } from "@/lib/markdown";
-import { hasPublicAuthorProfile } from "@/lib/seo";
+import { bylineName, hasPublicAuthorProfile } from "@/lib/seo";
+import { smartQuotes } from "@/lib/typography";
 import { formatDate } from "@/lib/utils";
 import { videoEmbedUrl } from "@/lib/video";
 import { SectionTitle, StoryImage, VideoCard, storyHref } from "./Story";
@@ -38,8 +39,8 @@ export function VideoWatch({ video, upNext, more, moreTitle = "More videos", hea
               <span className="text-xs font-extrabold uppercase tracking-[0.06em] text-on-teal-pink">
                 {[video.categoryName, video.videoDuration].filter(Boolean).join(" · ")}
               </span>
-              <Heading className="font-headline text-2xl font-semibold leading-[1.15] text-white md:text-[32px]">{video.title}</Heading>
-              {video.summary && <p className="max-w-[720px] text-base leading-[1.55] text-on-teal">{video.summary}</p>}
+              <Heading className="font-headline text-2xl font-semibold leading-[1.15] text-white md:text-[32px]">{smartQuotes(video.title)}</Heading>
+              {video.summary && <p className="max-w-[720px] text-base leading-[1.55] text-on-teal">{smartQuotes(video.summary)}</p>}
               <p className="text-[13px] text-on-teal-muted">
                 {video.author && (
                   <>
@@ -49,7 +50,7 @@ export function VideoWatch({ video, upNext, more, moreTitle = "More videos", hea
                         {video.author.name}
                       </Link>
                     ) : (
-                      <span className="font-bold text-on-teal">{video.author.name}</span>
+                      <span className="font-bold text-on-teal">{bylineName(video.author.name)}</span>
                     )}
                     {" · "}
                   </>
@@ -78,7 +79,7 @@ export function VideoWatch({ video, upNext, more, moreTitle = "More videos", hea
                       )}
                       <span className="flex min-w-0 flex-col gap-1">
                         <span className="text-[11px] font-extrabold uppercase tracking-[0.05em] text-on-teal-pink">{v.category?.name ?? "Video"}</span>
-                        <span className="story-title font-headline text-base font-semibold leading-[1.28]">{v.title}</span>
+                        <span className="story-title font-headline text-base font-semibold leading-[1.28]">{smartQuotes(v.title)}</span>
                       </span>
                     </Link>
                   </li>

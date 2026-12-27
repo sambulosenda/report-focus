@@ -9,6 +9,7 @@ import { uploadImage } from "@/lib/upload-client";
 import { CheckIcon, ChevronLeftIcon, EyeIcon } from "@/components/icons";
 import { HOME_SLOT_LABEL, KIND_LABEL, KINDS, type Article, type Category, type Kind, type Media, type Role } from "@/db/schema";
 import { renderMarkdown } from "@/lib/markdown";
+import { looksTitleCase } from "@/lib/typography";
 import { cn, formatDateTime, readingTime } from "@/lib/utils";
 import { StatusBadge, SwitchButton, btnGhost, inputClass, labelClass } from "./ui";
 
@@ -350,7 +351,7 @@ export function ArticleEditor({ article, categories, library, knownTags = [], ro
                 className="headline w-full resize-none border-b-2 border-line bg-transparent pb-2.5 pt-1 text-[28px] leading-[1.12] outline-none placeholder:text-[#c4c8ce] focus:border-teal md:text-[40px]"
               />
               <div id="ed-headline-help" className="mt-1.5 flex justify-between text-xs">
-                <span className="text-muted">Aim for 60 to 90 characters.</span>
+                <span className="text-muted">{looksTitleCase(title) ? "House style is sentence case: capitals only for the first word and names." : "Aim for 60 to 90 characters."}</span>
                 <span className={cn("font-bold tabular", headCount > HEADLINE_MAX ? "text-[#b00020]" : "text-muted")}>
                   {headCount} / {HEADLINE_MAX}
                 </span>

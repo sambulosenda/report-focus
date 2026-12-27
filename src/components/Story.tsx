@@ -3,8 +3,10 @@ import Link from "next/link";
 import { KIND_LABEL } from "@/db/schema";
 import type { StoryCard } from "@/lib/queries";
 import { canOptimize } from "@/lib/images";
-import { cleanLead } from "@/lib/seo";
+import { bylineName, cleanLead } from "@/lib/seo";
+import { smartQuotes } from "@/lib/typography";
 import { cn, timeAgo } from "@/lib/utils";
+import { Avatar } from "./Avatar";
 import { PlayIcon } from "./icons";
 
 export const storyHref = (s: Pick<StoryCard, "slug" | "category">) => `/${s.category?.slug ?? "news"}/${s.slug}`;
@@ -18,7 +20,9 @@ export function kickerText(story: Pick<StoryCard, "kind" | "category" | "videoDu
   return KIND_LABEL[story.kind];
 }
 
-export function Kicker({ story, className, dark }: { story: StoryCard; className?: string; dark?: boolean }) {
+/** On a section's own page, pass its slug as `within`: the section name is already the page title, so only labels such as Live or Opinion show. */
+export function Kicker({ story, className, dark, within }: { story: StoryCard; className?: string; dark?: boolean; within?: string }) {
+  if (within && story.kind === "news" && story.category?.slug === within) return null;
   return <span className={cn("kicker block", dark && "text-on-teal-pink", className)}>{kickerText(story)}</span>;
 }
 
@@ -75,10 +79,13 @@ export function Duration({ story, className }: { story: StoryCard; className?: s
   );
 }
 
-/** A section heading set under a thin ink rule, newspaper style. */
+/** The ink rule over every section heading. It starts with the red bar from the logo. */
+const RULE = "relative border-t-2 border-ink pt-2.5 before:absolute before:-top-[2px] before:left-0 before:h-1 before:w-10 before:bg-brand";
+
+/** A section heading set under the site's ink and red rule. */
 export function SectionTitle({ children, className, as: Tag = "h2", id, ruled = true }: { children: React.ReactNode; className?: string; as?: "h1" | "h2"; id?: string; ruled?: boolean }) {
   return (
-    <Tag id={id} className={cn("block text-lg font-extrabold tracking-[-0.01em] text-ink", ruled && "border-t-2 border-ink pt-2", className)}>
+    <Tag id={id} className={cn("block text-lg font-extrabold tracking-[-0.01em] text-ink", ruled && RULE, className)}>
       {children}
     </Tag>
   );
@@ -86,7 +93,7 @@ export function SectionTitle({ children, className, as: Tag = "h2", id, ruled = 
 
 export function SectionHeader({ title, href, more = "More", className }: { title: string; href?: string; more?: string; className?: string }) {
   return (
-    <div className={cn("mb-3 flex items-baseline justify-between border-t-2 border-ink pt-2 md:mb-3.5", className)}>
+    <div className={cn("mb-3 flex items-baseline justify-between md:mb-3.5", RULE, className)}>
       <SectionTitle ruled={false}>{title}</SectionTitle>
       {href && (
         <Link href={href} className="inline-flex min-h-11 items-center text-[13px] font-bold text-ink hover:underline md:min-h-0">
@@ -106,17 +113,21 @@ export function ResponsiveStackStory({
   withDesktopImage,
   size = "md",
   hideOnMobile = false,
+  inRow = false,
 }: {
   story: StoryCard;
   withDesktopImage?: boolean;
   size?: "md" | "lg";
   hideOnMobile?: boolean;
+  /** Side by side on tablets and desktop, so without the rule that separates stacked cards. */
+  inRow?: boolean;
 }) {
   return (
     <Link
       href={storyHref(story)}
       className={cn(
-        "story-link group gap-3 border-t border-line py-3.5 md:flex-col md:gap-1.5 md:border-b md:border-t-0 md:first:pt-0",
+        "story-link group gap-3 border-t border-line py-3.5 md:flex-col md:gap-1.5 md:border-t-0",
+        inRow ? "md:py-0" : "md:border-b md:first:pt-0",
         hideOnMobile ? "hidden md:flex" : "flex",
       )}
     >
@@ -137,7 +148,7 @@ export function ResponsiveStackStory({
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1 md:gap-1.5">
         <Kicker story={story} className="text-[11px] md:text-xs" />
-        <h2 className={cn("story-title headline text-lg leading-[1.28]", size === "lg" && "md:text-[22px] md:leading-[1.2]")}>{story.title}</h2>
+        <h2 className={cn("story-title headline text-lg leading-[1.28]", size === "lg" && "md:text-[22px] md:leading-[1.2]")}>{smartQuotes(story.title)}</h2>
         <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
       </div>
     </Link>
@@ -150,7 +161,7 @@ export function StackStory({ story, withImage, size = "md" }: { story: StoryCard
     <Link href={storyHref(story)} className="story-link group flex flex-col gap-1.5 border-b border-line py-3.5 first:pt-0">
       {withImage && <StoryImage story={story} className="mb-0.5" />}
       <Kicker story={story} />
-      <h2 className={cn("story-title headline", size === "lg" ? "text-[22px] leading-[1.2]" : "text-lg leading-[1.28]")}>{story.title}</h2>
+      <h2 className={cn("story-title headline", size === "lg" ? "text-[22px] leading-[1.2]" : "text-lg leading-[1.28]")}>{smartQuotes(story.title)}</h2>
       <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
     </Link>
   );
@@ -162,7 +173,7 @@ export function ThumbStory({ story }: { story: StoryCard }) {
     <Link href={storyHref(story)} className="story-link group flex gap-3 border-t border-line py-3.5">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Kicker story={story} className="text-[11px]" />
-        <h2 className="story-title headline text-lg leading-[1.28]">{story.title}</h2>
+        <h2 className="story-title headline text-lg leading-[1.28]">{smartQuotes(story.title)}</h2>
         <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
       </div>
       {story.heroImage && (
@@ -184,7 +195,7 @@ export function NumberedList({ stories, numberSize = "md" }: { stories: StoryCar
             <span aria-hidden className={cn("headline min-w-[18px] leading-none text-brand", numberSize === "lg" ? "text-[28px]" : "text-[22px]")}>
               {i + 1}
             </span>
-            <span className="story-title headline text-base leading-[1.28]">{s.title}</span>
+            <span className="story-title headline text-base leading-[1.28]">{smartQuotes(s.title)}</span>
           </Link>
         </li>
       ))}
@@ -201,7 +212,7 @@ export function VideoCard({ story, dark = true, className }: { story: StoryCard;
         <Duration story={story} />
       </span>
       <span className={cn("kicker block text-[11px] md:text-xs", dark && "text-on-teal-pink")}>{story.category?.name ?? "Video"}</span>
-      <h3 className={cn("story-title font-headline text-base font-semibold leading-[1.28] md:text-lg", dark ? "text-white" : "text-ink")}>{story.title}</h3>
+      <h3 className={cn("story-title font-headline text-base font-semibold leading-[1.28] md:text-lg", dark ? "text-white" : "text-ink")}>{smartQuotes(story.title)}</h3>
     </Link>
   );
 }
@@ -211,22 +222,29 @@ export function CardStory({
   story,
   ratio = "3/2",
   showKicker = false,
+  rowOnPhone = false,
   headingAs: Heading = "h3",
 }: {
   story: StoryCard;
   ratio?: keyof typeof RATIO;
   showKicker?: boolean;
+  /** On phones, a headline with a small picture beside it instead of a full-width card. */
+  rowOnPhone?: boolean;
   headingAs?: "h2" | "h3" | "span";
 }) {
   return (
-    <Link href={storyHref(story)} className="story-link group flex flex-col gap-2.5">
-      <span className="relative block">
-        <StoryImage story={story} ratio={ratio} />
-        <Duration story={story} />
+    <Link href={storyHref(story)} className={cn("story-link group flex gap-2.5", rowOnPhone ? "max-sm:gap-3 max-sm:border-b max-sm:border-line max-sm:py-3.5 sm:flex-col" : "flex-col")}>
+      {story.heroImage && (
+        <span className={cn("relative block", rowOnPhone && "max-sm:order-last max-sm:w-[104px] max-sm:flex-none")}>
+          <StoryImage story={story} ratio={ratio} sizes={rowOnPhone ? "(min-width: 1024px) 243px, (min-width: 640px) 50vw, 104px" : CARD_SIZES} />
+          <Duration story={story} className={rowOnPhone ? "max-sm:hidden" : undefined} />
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-2">
+        {showKicker && <Kicker story={story} />}
+        <Heading className={cn("story-title headline text-xl leading-[1.25]", rowOnPhone && "max-sm:text-lg")}>{smartQuotes(story.title)}</Heading>
+        <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
       </span>
-      {showKicker && <Kicker story={story} />}
-      <Heading className="story-title headline text-xl leading-[1.25]">{story.title}</Heading>
-      <time dateTime={story.publishedAt?.toISOString()} className="text-xs text-muted">{timeAgo(story.publishedAt)}</time>
     </Link>
   );
 }
@@ -243,6 +261,7 @@ export function RiverStory({
   imageWidth = "md:w-[180px]",
   imageFirst = false,
   headingAs: Heading = "h3",
+  within,
 }: {
   story: StoryCard;
   time?: string;
@@ -251,15 +270,16 @@ export function RiverStory({
   imageWidth?: string;
   imageFirst?: boolean;
   headingAs?: "h2" | "h3" | "span";
+  within?: string;
 }) {
   const summary = story.summary ? cleanLead(story.summary) : "";
   return (
     <Link href={storyHref(story)} className="story-link group flex items-start gap-4 py-[18px] md:gap-5">
       {time && <span className="hidden w-[92px] flex-none pt-1 text-[13px] font-bold text-muted tabular md:block">{time}</span>}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <Kicker story={story} />
-        <Heading className="story-title headline text-lg leading-[1.25] md:text-[22px] md:leading-[1.22]">{title ?? story.title}</Heading>
-        {summary && <span className="hidden line-clamp-2 text-[15px] leading-normal text-ink-2 sm:block">{summary}</span>}
+        <Kicker story={story} within={within} />
+        <Heading className="story-title headline text-lg leading-[1.25] md:text-[22px] md:leading-[1.22]">{title ?? smartQuotes(story.title)}</Heading>
+        {summary && <span className="hidden line-clamp-2 text-[15px] leading-normal text-ink-2 sm:block">{smartQuotes(summary)}</span>}
         {(meta || time) && <span className="text-[13px] text-muted">{meta ?? <span className="md:hidden">{time}</span>}</span>}
       </div>
       {story.heroImage && (
@@ -274,15 +294,19 @@ export function RiverStory({
   );
 }
 
+/** Opinion leads with the writer: portrait (or initials), then the headline and name. */
 export function OpinionStory({ story }: { story: StoryCard }) {
   return (
-    <Link href={storyHref(story)} className="story-link group flex items-start border-t border-line py-3 first:border-t-0 md:border-0 md:py-0">
-      <div className="flex flex-col gap-1 md:gap-1.5">
+    <Link href={storyHref(story)} className="story-link group flex items-start gap-3.5 border-t border-[#e4dccf] py-4 first:border-t-0 first:pt-1 md:gap-4 md:border-0 md:py-0 md:first:pt-0">
+      <Avatar name={story.author.name} url={story.author.avatarUrl} size={56} />
+      <div className="flex min-w-0 flex-col gap-1 md:gap-1.5">
         <span className="kicker block text-[11px] md:text-xs">{KIND_LABEL[story.kind]}</span>
-        <h3 className="story-title headline text-lg leading-[1.25] md:text-xl">{story.title}</h3>
-        <span className="text-xs text-muted md:text-[13px]">
-          {story.author.name}
+        <h3 className="story-title headline text-xl leading-[1.22] md:text-[22px]">{smartQuotes(story.title)}</h3>
+        <span className="text-[13px] text-muted">
+          <span className="font-bold text-ink">{bylineName(story.author.name)}</span>
           {story.author.title && `, ${story.author.title}`}
+          {" · "}
+          <time dateTime={story.publishedAt?.toISOString()}>{timeAgo(story.publishedAt)}</time>
         </span>
       </div>
     </Link>
@@ -299,17 +323,19 @@ export function SectionBlock({ title, href, stories, layout = "stacked" }: { tit
       {layout === "stacked" ? (
         <Link href={storyHref(lead)} className="story-link group flex flex-col gap-2.5 pb-3">
           <StoryImage story={lead} />
-          <h3 className="story-title headline text-[22px] leading-[1.2]">{lead.title}</h3>
+          <h3 className="story-title headline text-[22px] leading-[1.2]">{smartQuotes(lead.title)}</h3>
         </Link>
       ) : (
         <Link href={storyHref(lead)} className="story-link group flex items-start gap-3.5 pb-3">
           <StoryImage story={lead} ratio="4/3" className="w-[132px] flex-none" sizes="132px" />
-          <h3 className="story-title headline text-xl leading-[1.25]">{lead.title}</h3>
+          <h3 className="story-title headline text-xl leading-[1.25]">{smartQuotes(lead.title)}</h3>
         </Link>
       )}
-      {more.map((s) => (
-        <Link key={s.id} href={storyHref(s)} className="story-title headline border-t border-line py-[11px] text-base leading-[1.28]">
-          {s.title}
+      {more.map((s, i) => (
+        <Link key={s.id} href={storyHref(s)} className={cn("story-title headline border-t border-line py-[11px] text-base leading-[1.28]", layout === "thumb" && i >= 2 && "max-md:hidden")}>
+          {/* A plain headline reads as news, so anything else says what it is. */}
+          {s.kind !== "news" && <span className="kicker mr-1.5 font-sans text-[11px]">{KIND_LABEL[s.kind]}</span>}
+          {smartQuotes(s.title)}
         </Link>
       ))}
     </section>

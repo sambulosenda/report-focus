@@ -15,7 +15,7 @@ export function Breadcrumbs({ items, className, dark = false }: { items: Crumb[]
             <li key={`${item.label}-${i}`} className="inline-flex items-center gap-1.5">
               {i > 0 && <span aria-hidden className={dark ? "text-teal-line" : "text-[#9ca3af]"}>/</span>}
               {item.href && !isLast ? (
-                <Link href={item.href} className={cn("hover:underline", dark ? "text-on-teal" : "text-ink")}>
+                <Link href={item.href} className={cn("inline-flex min-h-6 items-center hover:underline", dark ? "text-on-teal" : "text-ink")}>
                   {item.label}
                 </Link>
               ) : (

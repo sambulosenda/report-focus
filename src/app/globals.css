@@ -158,6 +158,13 @@ a.story-title:hover {
   line-height: 1;
   color: var(--color-brand);
 }
+.article-body blockquote.quoted {
+  padding: 0 0 0 1.1rem;
+  border-left: 3px solid var(--color-brand);
+}
+.article-body blockquote.quoted::before {
+  content: none;
+}
 .article-body blockquote footer {
   margin-top: 10px;
   font-family: var(--font-sans);

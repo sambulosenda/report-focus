@@ -20,7 +20,7 @@ Readers can filter by province and municipality, and use Refresh results to fetc
 
 ## Demo and tests
 
-`/elections/south-africa-2026?demo=1` displays fictional party names and totals with prominent demo labels and noindex metadata. Demo data is not stored in the database and is never mixed with verified results. The ordinary public page starts with “Awaiting verified results”.
+`/elections/south-africa-2026?demo=1` displays fictional party names and totals with prominent demo labels and noindex metadata. Demo data is not stored in the database and is never mixed with verified results. The ordinary public page starts with “Awaiting verified results” and our election coverage. “SA Elections” joins the site menu once an editor publishes the first result, and leaves it if every result is withdrawn. The demo is linked from the newsroom only.
 
 `tests/elections.test.ts` (part of `npm test`) uses an isolated in-memory database and checks vote arithmetic, dates, permissions, source URL validation, duplicate councils, drafts, publication, withdrawals, conflicts and saved revisions.
 
